@@ -103,4 +103,8 @@ export const KART_AUDIO_ASSETS = {
   sfx: urlsByStem(sfxModules),
 };
 
+// Halving Canyon (preview track) has no bed of its own yet: it borrows
+// Comeback City's until one is made (scripts/elevenlabs-plans/beds.json).
+KART_AUDIO_ASSETS.music['halving-canyon'] = KART_AUDIO_ASSETS.music['comeback-city'];
+
 export default KART_AUDIO_ASSETS;

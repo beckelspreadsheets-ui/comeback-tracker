@@ -115,6 +115,19 @@ const STAGE_THEMES = {
     rim: '#9db2ff',
     sky: '#171a44',
   },
+  // Halving Canyon has no menu art either: Penguin Village's ice range, hue
+  // turned half way round, stands in as red rock under a warm sky.
+  'halving-canyon': {
+    backdrop: backdropPenguinVillageUrl,
+    backdropFilter: 'hue-rotate(165deg) saturate(1.3) brightness(0.92)',
+    floor: 'rgba(70,34,22,0.32)',
+    glow: '#ffb45a',
+    haze: '#f0c090',
+    horizon: 0.775,
+    horizonGlow: 'rgba(255,200,140,0.3)',
+    rim: '#5fe6f0',
+    sky: '#2a6fb0',
+  },
 };
 const themeFor = (trackKey) => STAGE_THEMES[trackKey] || STAGE_THEMES['comeback-city'];
 
