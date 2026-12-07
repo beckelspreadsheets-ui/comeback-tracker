@@ -2,8 +2,9 @@
 
 ## 2026-12-07 — touch controls: tilt, flick, a browser gate (read first)
 
-Battery: **18/18** on e72e7529 (desktop Chromium); the commits after it ran
-the quick gates only (see the end of this section for the last full run).
+Battery: **18/18** on the Retro retune commit, the last code change of the
+day (desktop Chromium). Bundle: images 2.12 of 2.5 MiB (the two new webp
+thumbnails replaced larger pngs).
 **Nothing in this section has been on a phone.** The phone's last install
 (e8977fb7, 2026-11-27) expired about 2026-12-04; the owner never reported
 how it played.
@@ -48,6 +49,19 @@ Fixed since, in order. Each is a reasoned cause, none confirmed on a device:
 - `1b2fdd1e` store slots 4 and 6 re-taken with Block Reward v3.
 - `18e772c1` test builds print one `[screen]` line at launch (orientation,
   window size, pointer, whether motion needs asking).
+- Thumb stick in Retro and Classic Mix gets one curve, not two (owner
+  2026-12-07: "Too weak, then sudden"): half a drag is about 40% of the
+  turn, was a sixth.
+- **Miami Cruiser and Ice Racer rebuilt by script** and swapped in (owner
+  picked "Both" from the before/after pictures, 2026-12-07). Nine karts are
+  rebuilt now; only the Hero Kart and the Ice Sled are older models. Known
+  weak point: the Ice Racer's rear view is busy.
+- Store slots 2-9 re-taken with the new karts (sheet on the Desktop:
+  `Penguin-Kart-Icon-Art/store-set/store-set-2026-12-07.jpg`).
+- **Retro rivals retuned** for the softer slide: 50cc 0.94 -> 0.90, 100cc
+  0.89 -> 0.86 (`?classicPace=` tries a value; table in
+  docs/CLASSIC_HANDLING.md). One run a value, noisy. Mix unchanged.
+- Owner 2026-12-07: keep the Assisted drift change (`aee82c14`).
 
 Reading the phone's console works (tried in the simulator): launch with
 `xcrun devicectl device process launch --console --terminate-existing
