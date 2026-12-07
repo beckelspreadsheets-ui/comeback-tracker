@@ -43,6 +43,7 @@ const BUILD_GATES = [
 ];
 const BROWSER_GATES = [
   ['context-loss', 'npm', ['run', 'test:kart:context-loss']],
+  ['touch-controls', 'npm', ['run', 'test:kart:touch-controls']],
   ['soak', 'npm', ['run', 'test:kart:soak']],
   // The proof script builds again on its own; it is last so a red build above
   // fails fast first.
