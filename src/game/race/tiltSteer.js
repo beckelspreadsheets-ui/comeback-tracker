@@ -61,16 +61,33 @@ export const wheelAngle = (beta, gamma) => {
   return lift + (wheel - lift) * trust;
 };
 
-// Degrees of wheel turn, positive = steer right.
-// angle: screen.orientation.angle (0 portrait, 90 / 270 landscape).
-// soft: the web soft-landscape lock (OS reports portrait, phone is held
-// landscape), where gamma's sign says which way round it is held.
-export const tiltRoll = ({ angle = 0, beta = 0, gamma = 0, soft = false } = {}) => {
-  if (soft) return wheelAngle(beta, gamma) * (gamma >= 0 ? 1 : -1);
-  if (angle === 90) return wheelAngle(beta, gamma);
-  if (angle === 270 || angle === -90) return -wheelAngle(beta, gamma);
-  return Number.isFinite(gamma) ? gamma : 0;
+// Which way round the phone is held: +1 when its right-hand short edge (as in
+// portrait) is the one pointing up, -1 when the left-hand one is. Turning the
+// phone clockwise like a wheel lifts its top end in the first pose and drops
+// it in the second, so this is the sign that makes clockwise steer right.
+//
+// It is read from gravity (the across-the-short-edge part of "up"), not from
+// screen.orientation: the game is always drawn the right way up for the
+// player, so gravity says which pose that is on every browser and inside the
+// app, where the orientation value cannot be checked from a desk. (Before
+// 2026-12-07 a landscape screen whose orientation read 0 fell back to raw
+// gamma, which is leaning the phone back and forth, not steering.) Held
+// nearly flat, gravity cannot tell the two poses apart, so the last sure
+// reading is kept; before any, the screen's own angle is the hint.
+export const TILT_SIDE_SURE = 0.25;
+export const tiltSide = (previous, { angle = 0, beta = 0, gamma = 0 } = {}) => {
+  const b = (Number.isFinite(beta) ? beta : 0) * RAD;
+  const g = (Number.isFinite(gamma) ? gamma : 0) * RAD;
+  const upAcross = -Math.cos(b) * Math.sin(g);
+  if (Math.abs(upAcross) >= TILT_SIDE_SURE) return upAcross > 0 ? 1 : -1;
+  if (previous === 1 || previous === -1) return previous;
+  if (angle === 270 || angle === -90) return -1;
+  if (angle === 90) return 1;
+  return upAcross < 0 ? -1 : 1;
 };
+
+// Degrees of wheel turn, positive = steer right. side: tiltSide() above.
+export const tiltRoll = ({ beta = 0, gamma = 0, side = 1 } = {}) => wheelAngle(beta, gamma) * (side < 0 ? -1 : 1);
 
 // Roll in degrees to a -1..1 steer axis: nothing inside the dead zone, then a
 // smooth curve so small tilts steer gently, full lock at TILT_LOCK_DEG.

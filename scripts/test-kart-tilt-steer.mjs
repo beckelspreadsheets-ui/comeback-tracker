@@ -1,6 +1,6 @@
 // Tilt steering maths (src/game/race/tiltSteer.js).
 import assert from 'node:assert/strict';
-import { foldBeta, smoothTiltAxis, TILT_DEAD_DEG, TILT_LOCK_DEG, tiltAxis, tiltRoll, wheelAngle } from '../src/game/race/tiltSteer.js';
+import { foldBeta, smoothTiltAxis, TILT_DEAD_DEG, TILT_LOCK_DEG, tiltAxis, tiltRoll, tiltSide, wheelAngle } from '../src/game/race/tiltSteer.js';
 
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message}: ${actual} vs ${expected}`);
 
@@ -24,20 +24,41 @@ const pose = (wheel, lean, side = 1) => {
 };
 const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 0.01, `${message}: ${actual} vs ${expected}`);
 
+// Steering as the game does it: which way round from gravity, then the wheel.
+const steer = (reading, hint = 0, previous = 0) => tiltRoll({ ...reading, side: tiltSide(previous, { angle: hint, ...reading }) });
+
 // The wheel angle comes back whatever the lean, including past vertical
-// (where the browser's angles flip) and either way round.
+// (where the browser's angles flip) and either way round: turning the phone
+// clockwise steers right in both poses, WITHOUT the screen's angle (hint 0),
+// and a wrong hint cannot reverse it.
 for (const lean of [-20, 0, 20, 45, 60]) {
   for (const wheel of [-30, -12, 0, 12, 25]) {
-    close(tiltRoll({ angle: 90, ...pose(wheel, lean, 1) }), wheel, `wheel ${wheel} lean ${lean}`);
-    close(tiltRoll({ angle: 270, ...pose(wheel, lean, -1) }), -wheel, `wheel ${wheel} lean ${lean}, other way round`);
+    close(steer(pose(wheel, lean, 1)), wheel, `wheel ${wheel} lean ${lean}`);
+    close(steer(pose(-wheel, lean, -1)), wheel, `wheel ${wheel} lean ${lean}, other way round`);
+    close(steer(pose(wheel, lean, 1), 270), wheel, `wheel ${wheel} lean ${lean}, wrong hint`);
+    close(steer(pose(-wheel, lean, -1), 90), wheel, `wheel ${wheel} lean ${lean}, other way round, wrong hint`);
   }
 }
+// Which way round: sure from gravity when the short edge points up or down;
+// lying flat it keeps the last sure answer, and before any it takes the hint.
+assert.equal(tiltSide(0, pose(0, 30, 1)), 1);
+assert.equal(tiltSide(0, pose(0, 30, -1)), -1);
+assert.equal(tiltSide(1, pose(10, 30, -1)), -1, 'the phone was turned over');
+assert.equal(tiltSide(-1, { beta: 4, gamma: 3 }), -1, 'flat keeps the last answer');
+assert.equal(tiltSide(1, { beta: 4, gamma: -3 }), 1, 'flat keeps the last answer');
+assert.equal(tiltSide(0, { angle: 270, beta: 4, gamma: -3 }), -1, 'flat, nothing yet: the hint');
+assert.equal(tiltSide(0, { angle: 90, beta: 4, gamma: 3 }), 1, 'flat, nothing yet: the hint');
+assert.equal(tiltSide(0, { beta: 4, gamma: -3 }), 1, 'flat, no hint: the small lean');
+assert.equal(tiltSide(0, { beta: NaN, gamma: NaN }), 1);
+// Flat on a table, dipping the right-hand end steers right either way round.
+close(steer({ beta: 15, gamma: 0 }, 90), 15, 'flat, dipped');
+close(steer({ beta: -15, gamma: 0 }, 270), 15, 'flat, dipped, other way round');
 // The 2026-11-25 phone report: leaned back 50 degrees, the old reading (lift
 // of the long edge alone) saw a 25 degree turn as 16.
 close(foldBeta(pose(25, 50).beta), 15.76, 'old reading');
 close(wheelAngle(pose(25, 50).beta, pose(25, 50).gamma), 25, 'new reading');
 // The flip that slammed the steering on 2026-11-12 still changes nothing.
-close(tiltRoll({ angle: 90, beta: 12, gamma: -80 }), tiltRoll({ angle: 90, beta: 168, gamma: 80 }), 'flip');
+close(steer({ beta: 12, gamma: -80 }), steer({ beta: 168, gamma: 80 }), 'flip');
 // Held nearly flat, dipping one end reads as that dip (not as a wheel turn,
 // which would call it full lock), and level is zero.
 close(wheelAngle(5, 3), 5, 'nearly flat');
@@ -45,11 +66,6 @@ close(wheelAngle(15, 0), 15, 'flat, one end dipped 15');
 close(wheelAngle(-20, 8), -20, 'flat-ish, other end dipped 20');
 assert.equal(wheelAngle(0, 0), 0);
 assert.equal(wheelAngle(NaN, NaN), 0);
-// Portrait uses gamma; the soft lock signs the wheel by gamma.
-assert.equal(tiltRoll({ angle: 0, beta: 50, gamma: 9 }), 9);
-assert.ok(tiltRoll({ beta: 15, gamma: -40, soft: true }) < -15);
-assert.ok(tiltRoll({ beta: 15, gamma: 40, soft: true }) > 15);
-
 // Dead zone, symmetry, full lock, and no step at the dead-zone edge.
 assert.equal(tiltAxis(0), 0);
 assert.equal(tiltAxis(TILT_DEAD_DEG), 0);

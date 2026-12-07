@@ -207,7 +207,7 @@ import {
 import { buildBarrierKit } from './race/render/barrierKit.js';
 import { perfToggleAvailable, readPerfProbePref, setPerfProbe } from './race/perfToggle.js';
 import { DEBUG_HOOKS, PERF_READOUT } from './race/storeBuild.js';
-import { smoothTiltAxis, tiltAxis, tiltRoll } from './race/tiltSteer.js';
+import { smoothTiltAxis, tiltAxis, tiltRoll, tiltSide } from './race/tiltSteer.js';
 import { hapticForCue, hapticImpact } from './race/haptics.js';
 import { createRaceJuice } from './race/juice.js';
 import {
@@ -10537,14 +10537,19 @@ export const ComebackCityThreeKartRace = ({
     let lastAt = 0;
     let events = 0;
     let logAt = 0;
+    let side = 0;
     const onOrientation = (event) => {
       events += 1;
       if (joystickStateRef.current.active) {
         smoothed = null; // an active drag always wins; start fresh after it
         return;
       }
-      const angle = window.screen?.orientation?.angle ?? window.orientation ?? 0;
-      const roll = tiltRoll({ angle, beta: event.beta ?? 0, gamma: event.gamma ?? 0, soft: softLandscapeRef.current });
+      // Which way round the phone is held comes from gravity (tiltSide);
+      // the screen's own angle is only the hint for a phone lying flat. Under
+      // the soft lock the game is drawn towards the phone's right-hand edge.
+      const angle = softLandscapeRef.current ? 90 : (window.screen?.orientation?.angle ?? window.orientation ?? 0);
+      side = tiltSide(side, { angle, beta: event.beta ?? 0, gamma: event.gamma ?? 0 });
+      const roll = tiltRoll({ beta: event.beta ?? 0, gamma: event.gamma ?? 0, side });
       const now = performance.now();
       smoothed = smoothTiltAxis(smoothed, tiltAxis(roll), now - lastAt);
       lastAt = now;
@@ -10554,7 +10559,7 @@ export const ComebackCityThreeKartRace = ({
       if (DEBUG_HOOKS && now - logAt > 1000) {
         logAt = now;
         console.log(
-          `[tilt] angle ${angle} soft ${softLandscapeRef.current} beta ${(event.beta ?? 0).toFixed(1)} gamma ${(event.gamma ?? 0).toFixed(1)} roll ${roll.toFixed(1)} axis ${smoothed.toFixed(2)} events ${events}`
+          `[tilt] angle ${angle} side ${side} soft ${softLandscapeRef.current} beta ${(event.beta ?? 0).toFixed(1)} gamma ${(event.gamma ?? 0).toFixed(1)} roll ${roll.toFixed(1)} axis ${smoothed.toFixed(2)} events ${events}`
         );
       }
     };
