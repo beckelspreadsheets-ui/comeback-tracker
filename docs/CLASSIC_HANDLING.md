@@ -199,6 +199,14 @@ Village / Satoshi Summit:
 | mix 100cc | 0.86: 1,1,1 · 0.88: 3,4,1 · 0.90: 5,5,4 | **0.88** |
 | both 150cc | 1: last on every track (audit, section 4) | 1 |
 
+**Retro retuned 2026-12-07**: the softer power slide cost the autoplay 3 to
+8 s a race in Retro (it earns no boosts there), and at the values above it
+finished 6,6,6 at 50cc and 5,5,6 at 100cc. Same probe (`?classicPace=` tries
+a value), one run each: retro 50cc 0.86: 1,1,1 · 0.88: 6,1,1 · 0.89: 1,3,2 ·
+0.90: 5,4,2 · 0.92: 6,6,6, set **0.90**; retro 100cc 0.85: 1,2,5 · 0.86:
+6,3,5 · 0.87: 4,3,6, set **0.86**. Mix raced 3,6,1 and 4,5,2 at its values
+and was left alone. Single runs are noisy; a human check still decides.
+
 One run per value, and the two 0.89s were interpolated, not raced. The gap
 between "autoplay wins" and "autoplay is last" is only about 0.05, so a
 human check decides the last 0.01-0.02. Not deployed.

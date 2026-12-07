@@ -389,8 +389,19 @@ export const CLASSIC_RIVALS = Object.freeze({
     //   mix 100cc   0.86 -> 1,1,1   0.88 -> 3,4,1   0.90 -> 5,5,4
     // The band from "wins" to "last" is about 0.05 wide, so move in 0.01s.
     // The 0.89s sit between two measured values and were not raced themselves.
+    //
+    // RETRO RETUNED 2026-12-07. The softer power slide (686c5093, e8977fb7)
+    // cost the autoplay 3 to 8 s a race in Retro, where it earns no boosts:
+    // at 0.94 / 0.89 it finished 6,6,6 at 50cc and 5,5,6 at 100cc (the build
+    // before the softening: 5,6,4 at 50cc). Same probe, one run each:
+    //   retro 50cc  0.86 -> 1,1,1   0.88 -> 6,1,1   0.89 -> 1,3,2
+    //               0.90 -> 5,4,2   0.92 -> 6,6,6
+    //   retro 100cc 0.85 -> 1,2,5   0.86 -> 6,3,5   0.87 -> 4,3,6
+    // One run a value is noisy (a 6th next to two wins is one bad item hit),
+    // so these are the middle of the band, not a measured optimum. Mix was
+    // raced at its old values and left alone: 3,6,1 at 50cc, 4,5,2 at 100cc.
     mix: Object.freeze({ '50cc': 0.89, '100cc': 0.88, '150cc': 1 }),
-    retro: Object.freeze({ '50cc': 0.94, '100cc': 0.89, '150cc': 1 }),
+    retro: Object.freeze({ '50cc': 0.9, '100cc': 0.86, '150cc': 1 }),
   }),
   rubberBand: Object.freeze({
     aheadMaxSeconds: 6,
