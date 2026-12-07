@@ -112,7 +112,9 @@ export default defineConfig({
           // protect. Here the cost is zero at install and a track you have
           // already raced keeps its music and cues offline.
           {
-            urlPattern: /\/assets\/[^?]+\.(?:glb|webp|png|mp3|m4a|ogg|wav)$/,
+            // json: the time-trial staff ghosts (race/staffGhostFiles.js),
+            // fetched when a time trial starts.
+            urlPattern: /\/assets\/[^?]+\.(?:glb|webp|png|mp3|m4a|ogg|wav|json)$/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'kart-runtime-assets',

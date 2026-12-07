@@ -84,6 +84,9 @@ import { QA_RACE_CLASS, raceClassByKey } from './race/raceClasses.js';
 import { mergeGamepadInput, padDrivingNext, pollGamepad } from './race/gamepadInput.js';
 import { MIRROR_FLIP_STYLE, mirrorSteerInput, raceRecordKey } from './race/mirrorMode.js';
 import { createGhostRecorder, ghostStateAt, readGhost, recordGhostFrame, saveGhostIfBest } from './race/replayGhost.js';
+import { loadStaffGhostFile } from './race/staffGhostFiles.js';
+import { gapToGhost, pickTarget, staffCellFor, staffGhostsFrom, timeTrialOutcome } from './race/timeTrialTargets.js';
+import { GhostGapPlate, LapSplitLine, TimeTrialResult, timeTrialBadgeTier } from './race/TimeTrialHud.jsx';
 import { DEFAULT_TRACK_KEY, isKnownTrackKey, trackByKey } from './race/tracks/index.js';
 import { DEFAULT_PROJECTION_WINDOW, projectToSpline as projectPointToSpline } from './race/splineProjection.js';
 import { createFreeBody, stepFreeBody } from './race/freeBodyKart.js';
@@ -10206,6 +10209,10 @@ export const ComebackCityThreeKartRace = ({
   // Time trial: no rivals, no item boxes, three Hot Cocoas, and a replay
   // ghost of the best run on this track (replayGhost.js).
   timeTrial = false,
+  // Time trial medals: (recordKey) => the best medal saved for that record,
+  // or null. The shell owns the results store; without it medals still show
+  // for the run but are not remembered.
+  readTimeTrialMedal = null,
   // Mirror mode: the picture flips left-to-right and the player's steering
   // inverts; the simulation does not change (race/mirrorMode.js).
   mirror = false,
@@ -10238,6 +10245,8 @@ export const ComebackCityThreeKartRace = ({
   // per run, so it never changes mid-race anyway).
   const mirrorRef = useRef(Boolean(mirror));
   mirrorRef.current = Boolean(mirror);
+  const readTimeTrialMedalRef = useRef(readTimeTrialMedal);
+  readTimeTrialMedalRef.current = readTimeTrialMedal;
   // Resolved once per mount (URL, then the setup screen's pick, then the
   // saved choice); the engine seats the race with it and the coach words its
   // tips for it.
@@ -10410,7 +10419,8 @@ export const ComebackCityThreeKartRace = ({
   const countdownDigit = snapshot.countdown > 0 ? Math.ceil(snapshot.countdown) : null;
   // null when there is no gap worth showing (see formatGap), which is also the
   // signal the position plate uses to omit the element entirely.
-  const gapLabel = formatGap(snapshot.gap);
+  // In a time trial with a ghost, the gap plate beside it says this better.
+  const gapLabel = snapshot.ttTarget ? null : formatGap(snapshot.gap);
   // ── Juice pass: the flag moment ────────────────────────────────────────
   // 'banner' holds the screen for the place banner and the confetti, 'warm'
   // lets the still-invisible panel paint under it, then 'results' reveals the
@@ -10770,19 +10780,48 @@ export const ComebackCityThreeKartRace = ({
     // raceRecordKey in race/mirrorMode.js.
     const ghostRecordKey = () =>
       raceRecordKey(trackKey, { classKey: raceClass.key, handling: resolvedHandlingRef.current, mirror: mirrorRef.current });
+    // The shipped bronze / silver / gold ghosts for this track, once fetched
+    // (race/timeTrialTargets.js). null on Retro and Classic Mix, on a track
+    // with no file, and until the fetch lands.
+    let staffGhosts = null;
+    let savedMedal = null;
+    // Which ghost this run chases: the next medal, or the player's own best.
+    const chooseTimeTrialTarget = () => {
+      // Mirror runs race (and save) their own ghost: '<track>:mirror'.
+      const own = readGhost(ghostRecordKey(), trackSignature);
+      savedMedal = readTimeTrialMedalRef.current?.(ghostRecordKey()) ?? null;
+      const target = pickTarget({ own, savedMedal, staff: staffGhosts });
+      storedGhost = target?.ghost ?? null;
+      storedGhostVisible = Boolean(storedGhost);
+      race.ttGhostTime = own?.time ?? null;
+      race.ttTarget = target ? { kind: target.kind, medal: target.medal, time: target.time } : null;
+    };
     const applyTimeTrialSetup = () => {
       if (!timeTrial) return;
-      // Mirror runs race (and save) their own ghost: '<track>:mirror'.
-      storedGhost = readGhost(ghostRecordKey(), trackSignature);
-      storedGhostVisible = Boolean(storedGhost);
+      chooseTimeTrialTarget();
       race.timeTrial = true;
       race.heldItem = 'cocoa';
       race.ttBoosts = TIME_TRIAL_COCOAS - 1;
       race.ghostRecorder = createGhostRecorder();
-      race.ttGhostTime = storedGhost?.time ?? null;
       race.ttRecord = false;
+      race.ttGap = null;
+      race.ttOutcome = null;
+      race.ttSplit = null;
     };
     applyTimeTrialSetup();
+    // ?staffGhosts=0 races without them (the generator records its runs alone).
+    if (
+      timeTrial &&
+      staffCellFor(resolvedHandlingRef.current) &&
+      new URLSearchParams(window.location.search).get('staffGhosts') !== '0'
+    ) {
+      loadStaffGhostFile(trackKey).then((file) => {
+        staffGhosts = staffGhostsFrom(file, { signature: trackSignature, trackKey });
+        // Normally lands during the scene build or the countdown. A run that
+        // is already over keeps the result it showed.
+        if (staffGhosts && !disposed && !race.finished) chooseTimeTrialTarget();
+      });
+    }
     // Chase-camera feel state (springs, drift lead, air/landing, shake, FOV).
     // Lives beside `race` rather than inside it because it is presentation, not
     // simulation: nothing in the sim may read it, and a restart throws it away
@@ -10881,6 +10920,7 @@ export const ComebackCityThreeKartRace = ({
     let disposed = false;
     let previousFrameTime = performance.now();
     let snapshotTimer = 0;
+    let ttGapTimer = 0;
     let snapshotPublishedFinish = false;
 
     const setInputKey = (key, value) => {
@@ -12268,6 +12308,13 @@ export const ComebackCityThreeKartRace = ({
             // the race.
             const lapTime = race.raceTime - race.lapStartTime;
             if (lapTime > 1) race.bestLap = race.bestLap ? Math.min(race.bestLap, lapTime) : lapTime;
+            // Time trial: the gap to the ghost at this line, for the lap banner.
+            if (storedGhost) {
+              race.ttSplit = {
+                gap: gapToGhost(storedGhost, race.raceTime, race.cumulativeProgress, race.laps),
+                lap: race.lapsAwarded,
+              };
+            }
             race.lapStartTime = race.raceTime;
             race.lap += 1;
             if (race.lap > race.laps) {
@@ -12299,6 +12346,12 @@ export const ComebackCityThreeKartRace = ({
                   character: characterKey,
                   kart: kartKey,
                   samples: race.ghostRecorder.samples,
+                  time: race.raceTime,
+                });
+                race.ttOutcome = timeTrialOutcome({
+                  ownTime: race.ttGhostTime,
+                  savedMedal,
+                  staff: staffGhosts,
                   time: race.raceTime,
                 });
               }
@@ -14407,6 +14460,15 @@ export const ComebackCityThreeKartRace = ({
           shadowMapSize: engine.shadowRig.mapSize,
         },
       });
+      // Time trial: seconds to the ghost at the player's point on the track,
+      // refreshed four times a second (hundredths at frame rate are a blur).
+      if (storedGhost && race.countdown <= 0 && !race.finished) {
+        ttGapTimer += dt;
+        if (ttGapTimer >= 0.25 || race.ttGap == null) {
+          ttGapTimer = 0;
+          race.ttGap = gapToGhost(storedGhost, race.raceTime, race.cumulativeProgress, race.laps);
+        }
+      }
       snapshotTimer += dt;
       // The flag publishes on its own frame (the results panel mounts the
       // instant telemetry says finished). After that the race is frozen and the
@@ -14441,6 +14503,12 @@ export const ComebackCityThreeKartRace = ({
           ttBoosts: race.ttBoosts ?? 0,
           ttGhostTime: race.ttGhostTime ?? null,
           ttRecord: Boolean(race.ttRecord),
+          // Chased ghost, live gap, lap split and medals (race/TimeTrialHud.jsx).
+          // The objects are replaced, never mutated, so React sees a change.
+          ttGap: race.ttGap ?? null,
+          ttOutcome: race.ttOutcome || null,
+          ttSplit: race.ttSplit || null,
+          ttTarget: race.ttTarget || null,
           drafting: race.drafting,
           standings: race.standings || null,
           shieldActive: race.shieldActive,
@@ -14473,6 +14541,8 @@ export const ComebackCityThreeKartRace = ({
           standings: race.standings || null,
           time: race.raceTime,
           timeTrial: Boolean(race.timeTrial),
+          // The medal this run earned; kartLocalStore keeps the best one.
+          medal: race.ttOutcome?.medal || null,
           trackKey,
         });
       }
@@ -14921,6 +14991,8 @@ export const ComebackCityThreeKartRace = ({
               </span>
             ) : null}
           </div>
+          {/* Time trial: which ghost is being chased and the gap to it. */}
+          {snapshot.finished ? null : <GhostGapPlate gap={snapshot.ttGap} target={snapshot.ttTarget} />}
         </div>
         {/* Run tallies are NOT rendered. They were display:none'd here for two
             waves while still mounting two badges bound to the live snapshot, so
@@ -14977,12 +15049,14 @@ export const ComebackCityThreeKartRace = ({
         <div
           className="three-kart-race__lap-flash"
           data-lap-flash-final={lapFlash.final ? 'true' : 'false'}
+          data-motion={reducedMotion ? 'reduced' : 'full'}
           key={lapFlash.at}
         >
           <span className="three-kart-race__lap-flash-eyebrow">{lapFlash.final ? 'Final lap' : 'Lap'}</span>
           <strong className="three-kart-race__lap-flash-value">
             {lapFlash.lap}/{snapshot.laps}
           </strong>
+          <LapSplitLine lap={lapFlash.lap - 1} split={snapshot.ttSplit} />
         </div>
       ) : null}
       {itemPop ? (
@@ -15039,7 +15113,9 @@ export const ComebackCityThreeKartRace = ({
               <div
                 aria-hidden="true"
                 className="three-kart-race__results-badge"
-                data-place-tier={placeTier(snapshot.position, snapshot.timeTrial, snapshot.ttRecord)}
+                data-place-tier={
+                  timeTrialBadgeTier(snapshot) || placeTier(snapshot.position, snapshot.timeTrial, snapshot.ttRecord)
+                }
               >
                 {snapshot.timeTrial ? (
                   snapshot.ttRecord ? <Trophy size={34} /> : <Flag size={32} />
@@ -15083,17 +15159,7 @@ export const ComebackCityThreeKartRace = ({
                 <dd>{snapshot.itemPickups}</dd>
               </div>
             </dl>
-            {snapshot.timeTrial ? (
-              <div className="three-kart-race__results-cup" data-testid="race-results-time-trial">
-                {snapshot.ttRecord
-                  ? snapshot.ttGhostTime
-                    ? `New record! ${(snapshot.ttGhostTime - snapshot.raceTime).toFixed(2)}s faster than your ghost`
-                    : 'New record! Your ghost will race you next time'
-                  : snapshot.ttGhostTime
-                    ? `+${(snapshot.raceTime - snapshot.ttGhostTime).toFixed(2)}s behind your ghost`
-                    : 'Time trial'}
-              </div>
-            ) : null}
+            {snapshot.timeTrial ? <TimeTrialResult formatTime={formatTime} snapshot={snapshot} /> : null}
             {cup ? (
               <div className="three-kart-race__results-cup" data-testid="race-results-cup-round">
                 Grand Prix · race {cup.round + 1} of {cup.rounds}

@@ -26,6 +26,7 @@ import {
   migrateLegacyRaceResultsOnce,
   readRaceResults,
   readReducedMotion,
+  readTimeTrialMedal,
   writeReducedMotion,
   recordRaceFinish,
 } from './kartLocalStore.js';
@@ -850,6 +851,8 @@ const KartCharacterSelect = ({ gameMode, handling = 'assisted', kartKey, mirror 
                   <span>Best {formatBestTime(bestResults[entry.key].bestTime)}</span>
                   {bestResults[entry.key].bestLap ? <span>Lap {formatBestTime(bestResults[entry.key].bestLap)}</span> : null}
                   {bestResults[entry.key].wins ? <span>{bestResults[entry.key].wins} {bestResults[entry.key].wins === 1 ? "win" : "wins"}</span> : null}
+                  {/* Best time-trial medal on this record (kartLocalStore). */}
+                  {typeof bestResults[entry.key].medal === 'string' ? <span data-testid={`race-track-medal-${entry.key}`}>{bestResults[entry.key].medal} medal</span> : null}
                 </div>
               ) : null}
             </button>
@@ -1517,6 +1520,7 @@ export const KartApp = () => {
               difficulty={raceClass}
               handling={handling}
               timeTrial={!cup && gameMode === 'timetrial'}
+              readTimeTrialMedal={readTimeTrialMedal}
               kart={kartKey}
               key={raceKey}
               mirror={mirrorActive}

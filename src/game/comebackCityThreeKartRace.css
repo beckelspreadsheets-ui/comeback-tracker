@@ -2656,3 +2656,186 @@
     padding: 2px 6px 3px;
   }
 }
+
+/* ── TIME TRIAL: the chased ghost ─────────────────────────────────────────
+   One plate above POSITION: which ghost this run is chasing ("VS GOLD
+   1:42.3") and, once the lights are out, the gap to it at the player's point
+   on the track. Same width as the position plate so the corner reads as one
+   stack. Colour carries the sign exactly as the position gap does (cyan
+   ahead, amber behind; never red/green). Nothing here moves, so there is
+   nothing for Reduce Motion to stop. */
+.three-kart-race__corner--position {
+  align-items: flex-end;
+  flex-direction: column-reverse;
+  gap: 10px;
+}
+
+.three-kart-race__ghost-gap {
+  padding: 9px 12px 9px 14px;
+  width: 162px;
+}
+
+.three-kart-race__ghost-gap[data-target='gold'] {
+  --tkr-accent-a: var(--tkr-gold);
+  --tkr-accent-b: rgba(255, 211, 79, 0.2);
+}
+
+.three-kart-race__ghost-gap[data-target='silver'] {
+  --tkr-accent-a: #dde6f2;
+  --tkr-accent-b: rgba(221, 230, 242, 0.2);
+}
+
+.three-kart-race__ghost-gap[data-target='bronze'] {
+  --tkr-accent-a: #f19c5e;
+  --tkr-accent-b: rgba(241, 156, 94, 0.2);
+}
+
+.three-kart-race__ghost-gap-label {
+  color: var(--tkr-muted);
+  flex-basis: 100%;
+  font: 700 9px/1 var(--tkr-mono);
+  letter-spacing: 0.12em;
+  text-shadow: 0 1px 2px rgba(4, 7, 14, 0.8);
+  white-space: nowrap;
+}
+
+/* On the grid there is no gap yet, so the name of the ghost is the whole
+   plate: set it larger and in full white for the countdown. */
+.three-kart-race__ghost-gap:not([data-gap-sign]) .three-kart-race__ghost-gap-label {
+  color: var(--tkr-text);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  line-height: 1.5;
+  white-space: normal;
+}
+
+.three-kart-race__ghost-gap-value {
+  color: var(--tkr-cyan);
+  font: 800 24px/1 var(--tkr-mono);
+  letter-spacing: -0.01em;
+  margin-top: 7px;
+  text-shadow: 0 2px 0 rgba(4, 7, 14, 0.5), 0 4px 14px rgba(4, 7, 14, 0.6);
+}
+
+.three-kart-race__ghost-gap[data-gap-sign='down'] .three-kart-race__ghost-gap-value {
+  color: #ffbe63;
+}
+
+/* The split at the lap line, under the lap banner: it comes and goes with
+   the banner and has no motion of its own. */
+.three-kart-race__lap-split {
+  color: var(--tkr-text);
+  display: block;
+  font: 700 13px/1 var(--tkr-mono);
+  letter-spacing: 0.2em;
+  margin-top: 10px;
+  text-shadow: 0 2px 6px rgba(4, 7, 14, 0.9);
+}
+
+.three-kart-race__lap-split b {
+  color: var(--tkr-cyan);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0;
+  margin-left: 6px;
+}
+
+.three-kart-race__lap-split[data-gap-sign='down'] b {
+  color: #ffbe63;
+}
+
+/* The in-game Reduce Motion switch: the lap banner (and the split in it)
+   holds still for its 1.5s instead of dropping in. The OS setting is handled
+   by the blanket rule above. */
+.three-kart-race__lap-flash[data-motion='reduced'] {
+  animation: none;
+}
+
+/* Results: the medal, the run against the player's best, the next target. */
+.three-kart-race__results-trial {
+  display: grid;
+  gap: 7px;
+}
+
+.three-kart-race__results-medal {
+  align-items: center;
+  color: var(--tkr-text);
+  display: flex;
+  font: 800 15px/1 var(--tkr-display);
+  gap: 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.three-kart-race__results-medal em {
+  color: var(--tkr-muted);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.three-kart-race__results-medal i {
+  background: linear-gradient(160deg, #31435f 0%, #121a2a 100%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(126, 239, 255, 0.45);
+  flex: 0 0 auto;
+  height: 14px;
+  width: 14px;
+}
+
+.three-kart-race__results-medal[data-medal='gold'] i {
+  background: radial-gradient(circle at 32% 26%, #fff6cf 0%, #ffd34f 40%, #b9820f 100%);
+  box-shadow: 0 0 0 1px rgba(255, 211, 79, 0.6);
+}
+
+.three-kart-race__results-medal[data-medal='silver'] i {
+  background: radial-gradient(circle at 32% 26%, #ffffff 0%, #dde6f2 40%, #8d9db3 100%);
+  box-shadow: 0 0 0 1px rgba(221, 230, 242, 0.6);
+}
+
+.three-kart-race__results-medal[data-medal='bronze'] i {
+  background: radial-gradient(circle at 32% 26%, #ffe3c9 0%, #f19c5e 40%, #9c4c1a 100%);
+  box-shadow: 0 0 0 1px rgba(241, 156, 94, 0.6);
+}
+
+@media (max-width: 900px), (max-height: 620px), (pointer: coarse) {
+  /* On the strip the plate sits straight after POSITION. */
+  .three-kart-race__hud .three-kart-race__ghost-gap {
+    /* A column, so the chip is as wide as its longer line and no wider. */
+    align-items: flex-start;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: center;
+    order: 1;
+    padding: 0 9px 0 11px;
+    width: auto;
+  }
+
+  .three-kart-race__hud .three-kart-race__ghost-gap-label {
+    flex-basis: auto;
+  }
+
+  .three-kart-race__ghost-gap-label {
+    font-size: 8px;
+    margin-bottom: 4px;
+  }
+
+  .three-kart-race__ghost-gap:not([data-gap-sign]) .three-kart-race__ghost-gap-label {
+    font-size: 10px;
+    margin-bottom: 0;
+    white-space: nowrap;
+  }
+
+  .three-kart-race__ghost-gap-value {
+    font-size: 17px;
+    margin-top: 0;
+  }
+
+  .three-kart-race__lap-split {
+    font-size: 11px;
+    margin-top: 7px;
+  }
+
+  .three-kart-race__lap-split b {
+    font-size: 16px;
+  }
+}

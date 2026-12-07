@@ -6,6 +6,7 @@
 // cc-kart-track), which carry over to this build unchanged.
 
 import { raceRecordKey } from '../game/race/mirrorMode.js';
+import { betterMedal } from '../game/race/timeTrialTargets.js';
 
 const RESULTS_KEY = 'cc-kart-results';
 const MIGRATED_FLAG_KEY = 'cc-kart-results-migrated';
@@ -114,6 +115,11 @@ export const recordRaceFinish = (result) => {
       bestLap,
       bestTime: !previous.bestTime || result.time < previous.bestTime ? result.time : previous.bestTime,
     };
+    // Time-trial medal: the best one ever won on this record. Entries saved
+    // before medals existed simply have none; a medal is never taken away.
+    const medal = betterMedal(previous.medal, result.medal);
+    if (medal) results[recordKey].medal = medal;
+    else delete results[recordKey].medal;
     writeRaceResults(results);
     return;
   }
@@ -130,6 +136,10 @@ export const recordRaceFinish = (result) => {
   };
   writeRaceResults(results);
 };
+
+// The best time-trial medal saved under a record key ('<track>',
+// '<track>:mirror', ...), or null.
+export const readTimeTrialMedal = (recordKey) => betterMedal(readRaceResults()[recordKey]?.medal, null);
 
 // Reduced motion. The setup screen's switch saves '1' or '0'; until the
 // player has touched it, the device's own Reduce Motion setting decides.

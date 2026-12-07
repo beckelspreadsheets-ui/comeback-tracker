@@ -64,11 +64,13 @@ export const saveGhostIfBest = (trackKey, signature, { character, kart, samples,
 
 // Ghost state at a race time: { cum, lane } linearly interpolated, clamped to
 // the recorded run (the ghost parks past the line once its run is over).
+// `ghost.step` is the seconds between samples when it is not the recorder's
+// own: staff ghosts (race/timeTrialTargets.js) are thinned and slowed.
 export const ghostStateAt = (ghost, raceTime) => {
   const S = GHOST_STRIDE;
   const at = (index, channel) => ghost.samples[index * S + channel];
   const count = ghost.samples.length / S;
-  const position = Math.max(0, raceTime / GHOST_STEP_SECONDS);
+  const position = Math.max(0, raceTime / (ghost.step || GHOST_STEP_SECONDS));
   const index = Math.min(count - 1, Math.floor(position));
   const next = Math.min(count - 1, index + 1);
   const t = Math.min(1, position - index);
