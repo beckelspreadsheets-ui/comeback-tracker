@@ -779,23 +779,22 @@
     }
   },
   {
-    "license": "Owner-generated via Higgsfield/Meshy pipeline (no likeness content \u2014 NO people/animals/penguins in every prompt)",
+    "license": "Project-owned: built from nothing by an in-repo Blender script (no AI lift, no imported meshes or images); no people/animals/penguins",
     "fallback": "kart body falls back to the Hero Kart body on load failure, then to the procedural kart (attachCharacter in the monolith)",
     "assetClass": "hero-kart",
     "status": "runtime-promoted-k5-kart",
-    "runtimeTransform": "weld -> simplify 0.5/0.01 -> resize 384 -> meshopt LAST (individual verbs; 384 chosen at the 2026-07-12 budget squeeze), THEN the 2026-08-02 dead-map strip (scripts/strip-dead-normal-maps.mjs --method filter). The strip deletes the 316.0 KiB PNG normal map and nothing else: the runtime mounts every authored kart through attachTripoKartBody, which builds a NEW MeshToonMaterial{gradientMap, map} and copies only `map` off the loaded material, so that texture was downloaded, decoded, uploaded and never sampled (same defect that took lifoladen 904 -> 353 KB). Geometry is re-encoded with the file's existing EXT_meshopt filter method: POSITION, TEXCOORD_0 and the index buffer come back BIT-IDENTICAL, node transforms unchanged, base-colour JPEG byte-identical, and NORMAL moves at most 0.541 deg / mean 0.002 deg from one octahedral filter round trip. Re-running the script is a no-op, so that drift cannot compound.",
+    "runtimeTransform": "scripts/blender/kart-revamp/pack-glb.mjs --seat=0.303 --join-rear: meshopt level high and nothing else (no weld, no simplify, no texture work; the blanket `optimize` verb is banned). Adds the seat_mount node and joins the two rear wheels into one mesh. The 2026-07/08 diet and dead-map strip described the Meshy lift this file replaced and no longer apply.",
     "filePath": "src/assets/game/models/karts/ice-racer.glb",
-    "source": "nano_banana_2 concept ffd947c4-5e86-4b81-9e7d-077e4259fca0 (compact re-roll of the too-massive snow buggy) -> meshy image_to_3d lift 71c10781-4cb9-41f1-a51e-638bde68d752, 2026-07-12",
-    "role": "K5 selectable player kart (KART_OPTIONS iceracer, Frozen top end); Meshy nose -X -> mount yaw +PI/2 (nose lab tmp/w4-kart-lab/nose-ice-racer-*.png)",
+    "source": "Rebuilt from scratch by script, 2026-12-07: scripts/blender/kart-revamp/build_iceracer.py (Blender 5.1, no AI lift), built and packed with `scripts/blender/kart-revamp/build.sh iceracer ice-racer-v2 --seat=0.303 --join-rear`. Replaces the 2026-07-12 Meshy lift.",
+    "role": "K5 selectable player kart (KART_OPTIONS iceracer, Frozen top end; Seth's alternate kart): an open-wheel formula racer carved from ice, with a wide front wing, side pods, intake spine, crystal shards and a rear wing, dark slick tyres on ice-blue rims, steel wishbones and chrome exhausts. Nose -X -> mount yaw +PI/2 (KART_NOSE_YAW.iceracer, unchanged); wheel nodes wheel_front_l / wheel_front_r / wheel_rear under hub nodes, seat_mount present.",
     "assetId": "karts.iceRacer",
-    "sourceHash": "sha256:fdd9a7ef678c779fa7d697bfd7642517c6cdeaccf8016329bf5ba044f9cd19dc",
-    "outputHash": "sha256:0f3d033e7f49dad6f9b43906519e450c79024f6346ce07e7f4daaa77759dd3bb",
-    "sizeBudget": "hero-kart class; 210.6 KiB shipped / 181.7 KiB gz (was 526.8 KiB / 498.4 KiB gz before the 2026-08-02 dead-map strip, -60.0% raw); 14926 tris vs 18000 target / 25000 hard; shipped sha256:0f3d033e7f49dad6f9b43906519e450c79024f6346ce07e7f4daaa77759dd3bb",
-    "proof": "tmp/w4-kart-lab/ (concept, turntables, generation-jobs.json) + the 2026-08-02 strip evidence in tmp/dead-normal-maps/: ice-racer-toon-before.png vs ice-racer-toon-after.png are the SAME four yaws rendered through the runtime material path (MeshToonMaterial{gradientMap, map}) and differ on 0.024-0.047% of pixels at max channel delta 15/255 \u2014 band-edge jitter from the normal re-encode, nothing else. before/ice-racer-turntable.png vs after/ice-racer-turntable.png is the same pair under kart-turntable's MeshStandardMaterial, which DOES sample normalMap, and there the surface detail visibly disappears \u2014 that is the point: the map carries real data the game's material path cannot reach. strip-report.json holds the per-body bytes. RE-VERIFIED 2026-08-02 (wave 8 fix round 1): `node scripts/strip-dead-normal-maps.mjs --dry-run` reports 'no dead texture slots' on all NINE bodies in src/assets/game/models/karts/, so the strip is complete fleet-wide and re-running it is a proven no-op that cannot compound the normal drift; every kart outputHash still equals the sha256 of the bytes on disk and scripts/audit-game-assets.mjs passes all nine against the hero-kart budget; and the meshopt round trip is safe to ship because src/game/race/render/gltfLoader.js:8 calls setMeshoptDecoder(MeshoptDecoder) and createGameGltfLoader is the ONLY place a GLTFLoader is constructed anywhere in src/ (KNOWN TRAP 8 \u2014 a meshopt GLB renders NOTHING, silently and with no console error, without that decoder).",
+    "outputHash": "sha256:944aae336ad3cf9d007bf81a73db753dc602841a3b553675c5272f6330192fd4",
+    "sizeBudget": "hero-kart class; 445 KiB shipped; 13448 tris vs 25000 hard; one 1024 colour JPEG plus two 256 maps; _PAINT_PROTECT vertex attribute written by the build (all the ice (body, wings, rims) takes a racer wash or a bought paint; tyres, steel, chrome, seat and frost trim are neutral; the headlamps, wheel display and rain light are protected; 1.0% of vertices); 4 draw calls (body, two front wheels, joined rear); shipped sha256:944aae336ad3cf9d007bf81a73db753dc602841a3b553675c5272f6330192fd4",
+    "proof": "scripts/blender/kart-revamp/renders/iceracer/ (studio compare strips against the Hero Kart and the old body, desktop game captures on the setup screen and in a race, stock and under a bought paint)",
     "promotion": {
-      "approval": "Owner 2026-07-12: 'I love the carts' (concepts) + corrected pick 'i meant the ice racer and miami cruser'",
+      "approval": "Kart: owner 2026-07-12 ('I love the carts'). Rebuilt body: owner picked 'Both' from the before/after pictures on 2026-12-07",
       "promotedAt": "2026-07-12",
-      "labEvidence": "kart-lab.html + tmp/w4-kart-lab/turn-ice-racer-*.png"
+      "labEvidence": "scripts/blender/kart-revamp/renders/iceracer/; desktop Chromium only, not run on a device"
     }
   },
   {

@@ -64,7 +64,7 @@ import charLayer23Url from '../assets/game/select/char-layer23.png';
 import charLifoladenUrl from '../assets/game/select/char-lifoladen.webp';
 import kartHeroUrl from '../assets/game/select/kart-hero.png';
 import kartIcesledUrl from '../assets/game/select/kart-icesled.png';
-import kartIceracerUrl from '../assets/game/select/kart-iceracer.png';
+import kartIceracerUrl from '../assets/game/select/kart-iceracer.webp';
 import kartMiamicruiserUrl from '../assets/game/select/kart-miamicruiser.webp';
 import kartIceblockUrl from '../assets/game/select/kart-iceblock.png';
 import kartBtckartUrl from '../assets/game/select/kart-btckart.png';
