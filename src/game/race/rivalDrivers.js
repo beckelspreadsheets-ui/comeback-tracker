@@ -56,7 +56,7 @@ export const RIVAL_TRAITS = {
   'Blue Speed': { aim: 0.1, bias: 0.05, defend: 0.7, depth: 0.95, errors: 0.6, form: 1.2, nerve: 0.5, passAt: 30, setup: 0.34 },
   // Late braker: dives to the apex from nowhere, gains in the corners, gives
   // it back on the straights, and overcooks one more often than anyone.
-  'Purple Lab': { aim: 0.2, bias: -0.06, defend: 0.35, depth: 1.2, errors: 1.9, form: 1.4, nerve: 1.2, passAt: 20, setup: 0.08 },
+  'Purple Lab': { aim: 0.2, bias: -0.06, defend: 0.35, depth: 1.2, errors: 1.6, form: 1.4, nerve: 1.2, passAt: 20, setup: 0.08 },
   // The bruiser: straight-line grunt, passes late and close. His defending is
   // the lane hunt rivalRacers already gives him (bumper), so none here.
   'Orange Muscle': { aim: 0.14, bias: 0.035, defend: 0, depth: 1, errors: 1.1, form: 1, nerve: 0.6, passAt: 18, setup: 0.2 },
@@ -197,6 +197,7 @@ export const createRivalDrivers = (names, seed) => {
     boost: -1, // seconds a cocoa has been held; -1 = none
     calm: 0,
     corner: -1,
+    cover: null,
     draft: 0,
     draftCool: 0,
     tows: 0,
@@ -394,18 +395,24 @@ export const driveRival = (rival, index, field, ctx, kappaAhead) => {
   } else {
     driver.passHold = Math.max(0, driver.passHold - dt);
     if (driver.passHold <= 0) driver.passSide = 0;
-    // Defend: the player arriving from behind on a straight. One partial
-    // move toward their line, capped under a kart's width, and none at all
-    // once they are alongside or coming too fast to react to.
+    // Defend: the player arriving from behind on a straight. ONE partial move
+    // toward the line they arrived on, capped under a kart's width, then the
+    // driver holds it: no following the player across the road, and nothing
+    // at all once they are alongside or coming too fast to react to. Go the
+    // other way and the door is open.
     if (
       traits.defend &&
       playerBehind > DRIVER_FEEL.defendMinUnits &&
       playerBehind < DRIVER_FEEL.defendMaxUnits &&
-      cornerNow < 0.5 &&
       player.speed - rival.speed < 30 &&
       !player.airborne
     ) {
-      want = clamp((player.lane - baseLane) * traits.defend * 0.6, -DRIVER_FEEL.defendMaxLane, DRIVER_FEEL.defendMaxLane);
+      if (driver.cover === null && cornerNow < 0.5) {
+        driver.cover = clamp((player.lane - baseLane) * traits.defend * 0.6, -DRIVER_FEEL.defendMaxLane, DRIVER_FEEL.defendMaxLane);
+      }
+      want = driver.cover || 0;
+    } else if (playerBehind < 0 || playerBehind > DRIVER_FEEL.defendMaxUnits * 2) {
+      driver.cover = null; // the encounter is over; the next one gets its own move
     }
   }
   // Slipstream: the player's own rule (SLIPSTREAM in the race file), given to
@@ -533,8 +540,10 @@ export const rivalSeedFor = (trackKey = '') => {
   let seed = 0;
   for (let i = 0; i < trackKey.length; i += 1) seed = (Math.imul(seed, 31) + trackKey.charCodeAt(i)) | 0;
   if (typeof window === 'undefined') return seed;
+  // Pinned seeds still differ by track, so one switch gives a probe a
+  // different day on each.
   const pinned = Number(new URLSearchParams(window.location.search).get('rivalSeed'));
-  if (pinned) return pinned | 0;
+  if (pinned) return (seed + Math.imul(pinned | 0, 40503)) | 0;
   racesStarted += 1;
   const automated = window.navigator?.webdriver || /[?&](playableAutoplay|raceAutoplay)=1/.test(window.location.search);
   return (seed + Math.imul(racesStarted, 7919) + (automated ? 0 : Date.now() % 1e9)) | 0;
