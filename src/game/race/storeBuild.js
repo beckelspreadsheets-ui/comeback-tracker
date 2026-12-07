@@ -46,3 +46,18 @@ export const applyStoreUrlGuard = ({ enabled = STORE_BUILD, location, history } 
 // Runs when this module is first imported. src/kart/main.jsx imports it
 // before anything else, so it is done before any other module reads the URL.
 applyStoreUrlGuard();
+
+// Test builds only: one line at launch saying how the screen reports itself,
+// and again whenever it turns. Read from the device console; it answers what
+// a desk cannot (what the app's web view says about orientation and pointer).
+if (DEBUG_HOOKS && typeof window !== 'undefined') {
+  const report = (why) => {
+    try {
+      console.log(
+        `[screen] ${why}: orientation.angle ${window.screen?.orientation?.angle ?? 'none'} type ${window.screen?.orientation?.type ?? 'none'} window.orientation ${window.orientation ?? 'none'} inner ${window.innerWidth}x${window.innerHeight} coarse ${window.matchMedia?.('(pointer: coarse)')?.matches} motionPermission ${typeof window.DeviceOrientationEvent?.requestPermission}`
+      );
+    } catch {}
+  };
+  window.setTimeout(() => report('launch'), 1500);
+  window.addEventListener('orientationchange', () => window.setTimeout(() => report('turned'), 300));
+}
