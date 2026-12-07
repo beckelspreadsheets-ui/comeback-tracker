@@ -557,6 +557,24 @@ const TRACK_GRADES = {
     hiAmount: 0.18,
     hiKnee: 0.8,
   },
+  // Halving Canyon (preview track): clear desert daylight. The lightest grade
+  // of the four: shadows lean plum so the red rock keeps a cool side, the top
+  // end a warm cream, and saturation stays under the dusk tracks' because the
+  // terracotta ground is already most of the frame.
+  'halving-canyon': {
+    black: 0.03,
+    white: 0.97,
+    gamma: 1.06,
+    scurve: 0.3,
+    gain: [1.02, 1.0, 0.98],
+    sat: 1.18,
+    shadowTint: '#3c2150',
+    shadowAmount: 0.12,
+    shadowKnee: 0.5,
+    hiTint: '#fff1d6',
+    hiAmount: 0.12,
+    hiKnee: 0.8,
+  },
 };
 
 // THE SHOULDER. Round 1 shipped none: `white` was a hard divide followed by a

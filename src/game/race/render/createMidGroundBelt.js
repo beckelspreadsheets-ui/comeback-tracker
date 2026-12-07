@@ -769,6 +769,29 @@ const TRACK_TUNING = {
   },
 };
 
+// Halving Canyon (preview track): the Summit's rock belt in sunlit red
+// sandstone, weighted to flat-topped tabular masses (mesas) over spires.
+TRACK_TUNING['halving-canyon'] = {
+  ...TRACK_TUNING['satoshi-summit'],
+  ringColors: ['#a84e2e', '#bb6238', '#cc7a4a'],
+  instanceTint: { amount: 0.2, cool: '#9a4a3a', warm: '#e0935a' },
+  massShapes: [
+    [SHAPE.TABULAR, 0.5],
+    [SHAPE.RIDGE, 0.22],
+    [SHAPE.CALVED, 0.16],
+    [SHAPE.SHARD, 0.12],
+  ],
+  // Squat buttes, not needles: the Summit's 130-unit spires read as spikes here.
+  cone: { height: [30, 64], radius: [22, 40] },
+  shade: { base: 0.7, lit: [1.16, 1.08, 0.98], shadow: [0.5, 0.34, 0.36], sky: [0.06, 0.08, 0.12] },
+  fabric: { ...TRACK_TUNING['satoshi-summit'].fabric, color: '#c98a5c' },
+  shelf: { ...TRACK_TUNING['satoshi-summit'].shelf, color: '#b56a44' },
+  iceTint: [1.04, 1, 0.94],
+  strata: 0.14,
+  standMarks: [0.06, 0.13, 0.95],
+  stand: { accent: '#16b9c9', banner: ['#3a1f1a', '#ffd34f'], structure: '#6b4630' },
+};
+
 const DEFAULT_TUNING = TRACK_TUNING['comeback-city'];
 
 // Lateral rings, near to far. `clearance` is the radius that a slot's centre
@@ -828,6 +851,7 @@ export const BELT_DRAW_CALLS = Object.freeze({
   // 5 ring + 3 grandstand (no crown, no wheel, no aurora/storm bank — the
   // summit's aurora lives in summitBackdrop.js).
   'satoshi-summit': 8,
+  'halving-canyon': 8,
 });
 
 // ---------------------------------------------------------------------------

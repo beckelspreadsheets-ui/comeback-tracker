@@ -71,6 +71,8 @@ const AERIAL_TRACKS = {
   'penguin-village': { color: '#7e9ab5', desaturate: 0.08, full: 1200, lumFloor: 0.42, maxAmount: 0.78, start: 300, strength: 0.26 },
   // Satoshi Summit: recede into the cloud-sea slate the fog already uses.
   'satoshi-summit': { color: '#5d6199', desaturate: 0.06, full: 1300, lumFloor: 0.36, maxAmount: 0.8, start: 330, strength: 0.24 },
+  // Halving Canyon: distance goes to warm dust, lightly (it is a clear day).
+  'halving-canyon': { color: '#e6bd98', desaturate: 0.08, full: 1500, lumFloor: 0.4, maxAmount: 0.7, start: 380, strength: 0.16 },
 };
 
 export const createAerialEffect = ({ trackKey, mobile = false } = {}) => {

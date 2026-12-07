@@ -12,6 +12,9 @@
 //     built, so the only penguins that appear are the roster ordinals that
 //     swapOrdinalPenguins mounts once their GLBs load)
 //
+// Halving Canyon (the fourth track) is dressed by this same file from a second
+// theme table: see THEMES below.
+//
 // House rules it follows: FEWER, BIGGER, chunky shapes; every repeated prop is
 // instanced; transparent materials are only additive glow that writes no
 // depth (solid things are opaque); no Math.random (same look every boot); all
@@ -263,11 +266,63 @@ const beamBetween = (a, b, thickness) => {
     .translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
 };
 
+// THEMES. Everything that makes this the Summit rather than "a mountain road"
+// is a value here, so a second wilderness track (Halving Canyon, the red-rock
+// mining gulch) is a second table and four small branches (flat-topped mesas,
+// cacti for pines, a butte under the coin tower, banded rock) instead of a
+// second file: the JS gzip budget is shared.
+//   rock      [body, body, cap] — cap is the snow, or the pale stratum
+//   steel     gantry + tower [colour, emissive]
+//   boards    start gantry faces [arriving, leaving]
+//   house     [sign, stone, timber, roof]
+//   site      lap span whose enclosed ground holds the coin tower
+//   pad       [colour, widest radius, tree-free radius]; butte: height of the
+//             two-tier rock under it
+//   seam      fissure [lip, wall, floor], light sheet rgb, spire [colour, glow]
+//   shed      [from, to, sign, underside, roof top, eave, wall, pillar,
+//             pillar cap glow, roof LED]
+//   crags     marks for the biggest rocks, on the outside of the bend
+//   crowds    spectator rows [marks, inside of the bend?]
+const SUMMIT = {
+  boards: ['SATOSHI SUMMIT', 'STACK SATS'],
+  crags: [0.645, 0.66, 0.675, 0.69, 0.705],
+  crowds: [
+    [[0.652, 0.662, 0.672, 0.682, 0.692], 1],
+    [[0.869, 0.873, 0.877, 0.881]],
+    [[0.212, 0.216]],
+  ],
+  house: ['HODL HAUS', '#3a3b62', '#4d3140', '#e7ecff'],
+  pad: ['#33365f', 82, 120],
+  rock: ['#3e4173', '#2b2d58', '#e3e9ff'],
+  seam: [['#d4f1ff', '#152457', '#070a24'], [0.27, 0.9, 1], ['#9fe9ff', '#2fb8ff']],
+  shed: [0.957, 0.992, 'AVALANCHE GALLERY', '#25284f', '#e8eeff', '#3b3f70', '#454877', '#565a8c', '#ff4fd8', '#36e2ff'],
+  site: [0.615, 0.735],
+  steel: ['#2c2f5e', '#14123a'],
+};
+const CANYON = {
+  boards: ['HALVING CANYON', 'PROOF OF WORK'],
+  butte: 104,
+  crags: [0.33, 0.35, 0.37, 0.39, 0.41, 0.43, 0.45, 0.485, 0.535, 0.59, 0.72, 0.77],
+  crowds: [
+    [[0.752, 0.76, 0.768, 0.776, 0.784]],
+    [[0.862, 0.866, 0.87, 0.874]],
+    [[0.236, 0.242, 0.248]],
+  ],
+  house: ['THE DIP SALOON', '#7a4630', '#5e2f22', '#b9482c'],
+  pad: ['#8c3f28', 104, 420],
+  rock: ['#b4522e', '#8a3924', '#e3a26c'],
+  seam: [['#e9a368', '#5a2416', '#2a0f0a'], [1, 0.72, 0.2], ['#c98a2e', '#6a3606']],
+  shed: [0.803, 0.86, 'SHAFT 21', '#3a2218', '#b4522e', '#5e2f22', '#7a3a26', '#6b4630', '#ffb04a', '#ffd34f'],
+  site: [0.325, 0.452],
+  steel: ['#4a3026', '#2a1408'],
+};
+
 // Jittered, snow-capped rock or mountain. Jitter is keyed on the vertex
 // POSITION, so a seam's duplicated vertices move together and the shell stays
 // closed; `ridges` pulls alternate radial steps in — a star cross-section,
 // i.e. ridges and gullies — for the big peaks.
-const ROCK_COLORS = ['#3e4173', '#2b2d58', '#e3e9ff'].map((hex) => new THREE.Color(hex));
+// snowLine null: banded strata instead of a snow cap (the canyon's red rock).
+let ROCK_COLORS = [];
 const craggy = (geometry, seed, snowLine, ridges = 0) => {
   const position = geometry.attributes.position;
   const colors = new Float32Array(position.count * 3);
@@ -279,7 +334,15 @@ const craggy = (geometry, seed, snowLine, ridges = 0) => {
     const pull = (0.78 + hash01(key) * 0.42) * (ridges && Math.round((Math.atan2(z, x) / TAU) * 10) % 2 ? 1 - ridges : 1);
     const lifted = Math.max(-0.38, ridges ? y : y * pull);
     position.setXYZ(index, x * pull, lifted, z * pull);
-    ROCK_COLORS[lifted > snowLine + (hash01(key + 3) - 0.5) * 0.18 ? 2 : hash01(key + 5) > 0.5 ? 0 : 1].toArray(colors, index * 3);
+    ROCK_COLORS[
+      snowLine == null
+        ? Math.floor(lifted * 7 + 9 + hash01(key + 3) * 0.6) % 3
+        : lifted > snowLine + (hash01(key + 3) - 0.5) * 0.18
+          ? 2
+          : hash01(key + 5) > 0.5
+            ? 0
+            : 1
+    ].toArray(colors, index * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
@@ -291,6 +354,10 @@ const craggy = (geometry, seed, snowLine, ridges = 0) => {
 // ---------------------------------------------------------------------------
 export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, helpers) => {
   const { addGlowSprite, createToonMaterial: toon, instanceTemplateField, markCameraExempt, setFlatTransform } = helpers;
+  const T = trackDef.dressing.halvingCanyon ? CANYON : SUMMIT;
+  const canyon = T === CANYON;
+  ROCK_COLORS = T.rock.map((hex) => new THREE.Color(hex));
+  const snowLine = (line) => (canyon ? null : line);
   const road = createRoadIndex(sampler);
   const terrain = world.userData?.groundTerrain || null;
   const groundAt = (x, z) => GROUND_BASE_Y + (terrain ? terrain.solve(x, z).terrainLift : 0);
@@ -328,7 +395,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
   // closed with a chord — i.e. the middle of the summit plateau.
   const site = (() => {
     const ring = { count: 0, xs: [], zs: [] };
-    for (let p = 0.615; p <= 0.735; p += 0.003) {
+    for (let p = T.site[0]; p <= T.site[1]; p += 0.003) {
       const { center } = frameAt(p);
       ring.xs.push(center.x);
       ring.zs.push(center.z);
@@ -343,7 +410,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     }
     return best;
   })();
-  exclusions.push({ r: Math.min(site.d - 40, 120), x: site.x, z: site.z });
+  exclusions.push({ r: Math.min(site.d - 40, T.pad[2]), x: site.x, z: site.z });
 
   // ---- The crevasse runs across the bridge three quarters along its deck —
   // not at the crest: the launch is at the crest, so this is the stretch the
@@ -370,8 +437,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
   const lodgeProgress = 0.045;
   const lodge = beside(lodgeProgress, outsideOf(lodgeProgress), edgeAt(lodgeProgress) + 36);
   exclusions.push({ r: 70, x: lodge.x, z: lodge.z });
-  const galleryFrom = 0.957;
-  const galleryTo = 0.992;
+  const [galleryFrom, galleryTo] = T.shed;
   const galleryInside = insideOf((galleryFrom + galleryTo) / 2);
 
   // =========================================================================
@@ -384,7 +450,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     const gantry = new THREE.Group();
     gantry.position.copy(point);
     gantry.rotation.y = Math.atan2(tangent.x, tangent.z);
-    const steel = toon('#2c2f5e', { emissive: '#14123a', emissiveIntensity: 0.4 });
+    const steel = toon(T.steel[0], { emissive: T.steel[1], emissiveIntensity: 0.4 });
     [-1, 1].forEach((side) => {
       put(gantry, box(6, 41, 6), steel, side * half, 19.5);
       const accent = side > 0 ? '#ff4fd8' : '#36e2ff';
@@ -395,7 +461,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     put(gantry, box(half * 2 - 2, 14, 2.4), steel, 0, 29);
     // Board faces, either side of the backing: SATOSHI SUMMIT faces the karts
     // arriving (local -z), STACK SATS the way out.
-    ['SATOSHI SUMMIT', 'STACK SATS'].forEach((text, index) => {
+    T.boards.forEach((text, index) => {
       const face = index ? 1 : -1;
       put(
         gantry,
@@ -417,8 +483,8 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     const house = new THREE.Group();
     house.position.set(lodge.x, groundAt(lodge.x, lodge.z), lodge.z);
     house.rotation.y = Math.atan2(lodge.point.x - lodge.x, lodge.point.z - lodge.z);
-    const stone = toon('#3a3b62');
-    const timber = toon('#4d3140');
+    const stone = toon(T.house[1]);
+    const timber = toon(T.house[2]);
     const windows = lodgeWindows();
     const glass = new THREE.MeshStandardMaterial({ emissive: '#fff', emissiveIntensity: 1.25, emissiveMap: windows, map: windows, roughness: 0.85 });
     put(house, box(96, 8, 50), stone, 0, 2);
@@ -426,14 +492,14 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     put(house, box(88, 22, 44), [timber, timber, timber, timber, glass, timber], 0, 17);
     const gable = (half, depth) =>
       new THREE.ExtrudeGeometry(new THREE.Shape([V(-half, 0), V(half, 0), V(0, 30)]), { bevelEnabled: false, depth });
-    put(house, gable(58, 56).translate(0, 0, -28), toon('#e7ecff'), 0, 28);
+    put(house, gable(58, 56).translate(0, 0, -28), toon(T.house[3]), 0, 28);
     put(house, gable(60, 2), timber, 0, 27, 27.5);
     put(house, new THREE.CircleGeometry(8, 24), glowing('#ffb04a'), 0, 40, 29.6);
     put(house, box(8, 22, 8), stone, 26, 44, -6);
     put(
       house,
       new THREE.PlaneGeometry(40, 7.5),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.5, 1.5), map: neonPanel('HODL HAUS', '#ffb04a') }),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.5, 1.5), map: neonPanel(T.house[0], '#ffb04a') }),
       0,
       30.5,
       29.7
@@ -449,11 +515,32 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
   {
     const station = new THREE.Group();
     station.userData.kind = 'summit-station';
-    station.position.set(site.x, groundAt(site.x, site.z), site.z);
+    const butte = T.butte || 0;
+    station.position.set(site.x, groundAt(site.x, site.z) + butte, site.z);
     const nearest = road.nearest(site.x, site.z);
     if (nearest.index >= 0) station.rotation.y = Math.atan2(road.xs[nearest.index] - site.x, road.zs[nearest.index] - site.z);
-    const pad = Math.min(82, Math.max(50, site.d - 70));
-    put(station, new THREE.CylinderGeometry(pad, pad + 6, 10, 10), toon('#33365f'), 0, -3);
+    const pad = Math.min(T.pad[1], Math.max(50, site.d - 70));
+    put(station, new THREE.CylinderGeometry(pad, pad + 6, 10, 10), toon(T.pad[0]), 0, -3);
+    // The canyon stands the station on Halving Butte: two banded rock drums,
+    // flat on top (ridges buttress the walls without moving the top) — a wide
+    // mesa filling the Horseshoe's infield, so its wall is in frame all the
+    // way round the corner, and a narrow butte on it that lifts the tower and
+    // the coin clear of the mesa's rim as seen from the road.
+    if (butte) {
+      const rockMaterial = createBasicMaterial('#fff', { roughness: 0.95, vertexColors: true });
+      [
+        [pad + 5, butte + 12, 5],
+        [Math.min(300, (site.d - 70) / 1.2), 58, 9],
+      ].forEach(([radius, height, seed]) =>
+        put(
+          station,
+          craggy(new THREE.CylinderGeometry(1, 1.2, 1, 16, 5).translate(0, 0.5, 0), seed, null, 0.1).scale(radius, height, radius),
+          rockMaterial,
+          0,
+          -butte - 12
+        )
+      );
+    }
     put(station, new THREE.TorusGeometry(pad + 0.6, 0.9, 6, 40), glowing('#36e2ff', 1.4), 0, 2.1).rotation.x = Math.PI / 2;
     // Tower: four raked legs and X-braced bays, merged; LED strips up the legs.
     const TOWER = 118;
@@ -478,7 +565,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
       }
     });
     frame.push(box(18, 2.4, 18).translate(0, TOWER, 0));
-    put(station, mergeGeometries(frame), toon('#3b4178', { emissive: '#120f36', emissiveIntensity: 0.5 }));
+    put(station, mergeGeometries(frame), toon(canyon ? '#5a3a2c' : '#3b4178', { emissive: T.steel[1], emissiveIntensity: 0.5 }));
     put(station, mergeGeometries(leds), glowing('#ff4fd8', 1.6));
     // The coin, 44 across, spinning on the ambient clock; fog-exempt so it
     // reads as a beacon from anywhere on the lap. The geometry (not the mesh)
@@ -509,6 +596,17 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
         spots.push({ position: V(Math.cos(angle) * rigRadius, 1.5, Math.sin(angle) * rigRadius), rotationY: -angle });
       }
       instanceTemplateField(rig, spots).forEach((mesh) => station.add(mesh));
+      // Rig Row: the canyon also lines its start straight with them, the two
+      // LED colours on opposite sides, long side to the road.
+      if (canyon) {
+        const row = [];
+        for (let progress = 0.03; progress < 0.2; progress += 0.017) {
+          const spot = beside(progress, colorIndex ? 1 : -1, edgeAt(progress) + 20);
+          const { tangent } = frameAt(progress);
+          row.push({ position: V(spot.x, groundAt(spot.x, spot.z), spot.z), rotationY: Math.atan2(-tangent.z, tangent.x) });
+        }
+        instanceTemplateField(rig, row).forEach((mesh) => world.add(mesh));
+      }
     });
     // Ordinal statue on the road-facing edge: the figure is mounted by
     // swapOrdinalPenguins, which seats it at 0.4 of the statue's height — the
@@ -545,7 +643,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     const reachB = arm(1);
     // Five vertices across: lip, wall, floor, wall, lip — dark, deep, with
     // pale ice lips. The floor's light is the vertical sheet below.
-    const shade = ['#d4f1ff', '#152457', '#070a24', '#152457', '#d4f1ff'].map((hex) => new THREE.Color(hex));
+    const shade = [0, 1, 2, 1, 0].map((index) => new THREE.Color(T.seam[0][index]));
     const fissure = [];
     const fissureColors = [];
     const sheet = [];
@@ -566,10 +664,12 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
       // centreline, cyan at the floor fading to nothing — the read from the
       // chase camera, which cannot see the floor past the deck's barriers.
       sheet.push(x, y, z, x, y + (Math.abs(s) < 56 ? Math.max(0, Math.min(24, deckClear)) : 24 * (1 - t * 0.5)), z);
-      sheetColors.push(0.27, 0.9, 1, 0, 0, 0);
+      sheetColors.push(...T.seam[1], 0, 0, 0);
       // Ice spires on both lips; the biggest stand either side of the bridge,
       // above the deck's barriers, framing the jump.
-      if (Math.round(s / 10) % 2 === 0) {
+      // None under the deck itself: a spire there is taller than the deck is
+      // high and came up through the road in the landing zone.
+      if (Math.round(s / 10) % 2 === 0 && Math.abs(s) > edgeAt(crevasse.progress) + 4) {
         [1, -1].forEach((side) => {
           const index = lips.length;
           const size = (Math.abs(s) < 120 ? 10 : 4.5) + hash01(index * 3.7) * 7.5;
@@ -597,7 +697,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     const light = gridMesh(sheet, 2, additive({ color: new THREE.Color(1.5, 1.5, 1.5) }), sheetColors);
     light.renderOrder = 2;
     world.add(setFlatTransform(light));
-    world.add(setFlatTransform(field(new THREE.OctahedronGeometry(1, 0), createBasicMaterial('#9fe9ff', { emissive: '#2fb8ff', emissiveIntensity: 0.55 }), lips)));
+    world.add(setFlatTransform(field(new THREE.OctahedronGeometry(1, 0), createBasicMaterial(T.seam[2][0], { emissive: T.seam[2][1], emissiveIntensity: 0.55 }), lips)));
   }
 
   // =========================================================================
@@ -645,18 +745,18 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     gallery.userData.kind = 'summit-avalanche-gallery';
     const twoSided = (hex) => toon(hex, { side: THREE.DoubleSide });
     gallery.add(
-      gridMesh(under, 2, twoSided('#25284f')),
-      gridMesh(top, 2, twoSided('#e8eeff')),
-      gridMesh(eave, 2, twoSided('#3b3f70')),
-      gridMesh(wall, 2, twoSided('#454877')),
-      gridMesh(led, 2, glowing('#36e2ff', 1.15, { side: THREE.DoubleSide })),
-      field(box(3.8, ROOF_UNDER + 2.5, 3.8).translate(0, ROOF_UNDER / 2 - 0.75, 0), toon('#565a8c'), pillars),
-      field(box(4.4, 1.2, 4.4).translate(0, ROOF_UNDER - 1.6, 0), glowing('#ff4fd8'), pillars),
+      gridMesh(under, 2, twoSided(T.shed[3])),
+      gridMesh(top, 2, twoSided(T.shed[4])),
+      gridMesh(eave, 2, twoSided(T.shed[5])),
+      gridMesh(wall, 2, twoSided(T.shed[6])),
+      gridMesh(led, 2, glowing(T.shed[9], 1.15, { side: THREE.DoubleSide })),
+      field(box(3.8, ROOF_UNDER + 2.5, 3.8).translate(0, ROOF_UNDER / 2 - 0.75, 0), toon(T.shed[7]), pillars),
+      field(box(4.4, 1.2, 4.4).translate(0, ROOF_UNDER - 1.6, 0), glowing(T.shed[8]), pillars),
       field(box(2.6, 1.6, 2.6), glowing('#ffb04a', 1.7), lamps)
     );
     // Portal fascias, across the opening (local x across the road), 19 -> 26
     // so they close the gap between the roof's underside and its snow.
-    const sign = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.3, 1.3), map: neonPanel('AVALANCHE GALLERY', '#ffb04a', 96) });
+    const sign = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.3, 1.3), map: neonPanel(T.shed[2], '#ffb04a', 96) });
     [galleryFrom, galleryTo].forEach((progress) => {
       const { center, normal, tangent } = frameAt(progress);
       put(
@@ -712,13 +812,14 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
         x = (minX + maxX) / 2 + Math.cos(angle) * distance;
         z = (minZ + maxZ) / 2 + Math.sin(angle) * distance;
       } while (road.farDistance(x, z) < r + 220 && distance < extent * 3);
-      sites.push({ h: r * (1.2 + hash01(k * 7.7) * 0.6), r, seed: k + 3.1, x, z });
+      sites.push({ h: r * (1.2 + hash01(k * 7.7) * 0.6) * (canyon ? 0.42 : 1), r, seed: k + 3.1, x, z });
     }
     const peaks = new THREE.Mesh(
       mergeGeometries(
         sites.map((peak) =>
           // Unit cone, base at 0 and apex at 1, made craggy before it is sized.
-          craggy(new THREE.ConeGeometry(1, 1, 10, 5).translate(0, 0.5, 0), peak.seed, 0.5, 0.34)
+          // (the canyon's are mesas: a drum with a flat top and banded walls)
+          craggy((canyon ? new THREE.CylinderGeometry(0.66, 1, 1, 12, 6) : new THREE.ConeGeometry(1, 1, 10, 5)).translate(0, 0.5, 0), peak.seed, snowLine(0.5), canyon ? 0.16 : 0.34)
             .scale(peak.r, peak.h, peak.r)
             .translate(peak.x, groundAt(peak.x, peak.z) - 6, peak.z)
         )
@@ -738,18 +839,32 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
   // =========================================================================
   {
     const pine = new THREE.Group();
-    put(pine, new THREE.CylinderGeometry(0.03, 0.045, 0.2, 6), toon('#3a2a3e'), 0, 0.1);
+    // The canyon's "pine" is a saguaro: a trunk and three elbowed arms (one
+    // across the other two, so no view shows a bare pole).
+    const arm = (side, y, height) => [
+      new THREE.CylinderGeometry(0.045, 0.045, 0.2, 6).rotateZ(Math.PI / 2).translate(side * 0.12, y, 0),
+      new THREE.CylinderGeometry(0.045, 0.05, height, 6).translate(side * 0.22, y + height / 2, 0),
+    ];
+    if (canyon) {
+      put(
+        pine,
+        mergeGeometries([new THREE.CylinderGeometry(0.065, 0.08, 1, 7).translate(0, 0.5, 0), ...arm(1, 0.4, 0.36), ...arm(-1, 0.56, 0.26), ...arm(1, 0.3, 0.2).map((part) => part.rotateY(Math.PI / 2))]),
+        toon('#3c8a58')
+      );
+    } else put(pine, new THREE.CylinderGeometry(0.03, 0.045, 0.2, 6), toon('#3a2a3e'), 0, 0.1);
     const tiers = [
       [0.44, 0.33, 0.12],
       [0.37, 0.25, 0.38],
       [0.31, 0.17, 0.62],
     ];
-    put(pine, mergeGeometries(tiers.map(([h, r, y]) => new THREE.ConeGeometry(r, h, 7).translate(0, y + h / 2, 0))), toon('#1c4552'));
-    put(
-      pine,
-      mergeGeometries(tiers.map(([h, r, y]) => new THREE.ConeGeometry(r * 0.55, h * 0.5 + 0.014, 7, 1, false, Math.PI / 7).translate(0, y + h * 0.75 + 0.007, 0))),
-      toon('#e2e8ff')
-    );
+    if (!canyon) {
+      put(pine, mergeGeometries(tiers.map(([h, r, y]) => new THREE.ConeGeometry(r, h, 7).translate(0, y + h / 2, 0))), toon('#1c4552'));
+      put(
+        pine,
+        mergeGeometries(tiers.map(([h, r, y]) => new THREE.ConeGeometry(r * 0.55, h * 0.5 + 0.014, 7, 1, false, Math.PI / 7).translate(0, y + h * 0.75 + 0.007, 0))),
+        toon('#e2e8ff')
+      );
+    }
     const pines = [];
     const rocks = [[], [], []];
     const rock = (x, z, size, seed) => {
@@ -769,7 +884,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
         const radius = 6 + hash01(cluster * 19 + tree * 2.9) * 34;
         const x = centre.x + Math.cos(angle) * radius;
         const z = centre.z + Math.sin(angle) * radius;
-        const height = 16 + hash01(cluster * 17 + tree * 2.3) * 28;
+        const height = (16 + hash01(cluster * 17 + tree * 2.3) * 28) * (canyon ? 0.62 : 1);
         if (road.clearance(x, z) < height * 0.3 + 6 || excluded(x, z) || onCrevasse(x, z)) continue;
         pines.push({ position: V(x, groundAt(x, z) - 0.8, z), rotationY: hash01(cluster * 23 + tree) * TAU, scale: height });
       }
@@ -780,7 +895,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     }
     // The biggest crags: outside the summit carousel, and behind the
     // gallery's wall (the mountain shoulder the shed is cut into).
-    [0.645, 0.66, 0.675, 0.69, 0.705].forEach((progress, index) => {
+    T.crags.forEach((progress, index) => {
       const spot = beside(progress, -insideOf(progress), 70 + (index % 2) * 22);
       rock(spot.x, spot.z, 24 + (index % 3) * 9, progress * 1000);
     });
@@ -793,7 +908,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     rocks.forEach((list, variant) => {
       if (!list.length) return;
       const template = new THREE.Group();
-      put(template, craggy(new THREE.IcosahedronGeometry(1, 1).scale(1.3, 0.85, 1), variant + 1, 0.2), rockMaterial);
+      put(template, craggy(new THREE.IcosahedronGeometry(1, 1).scale(1.3, 0.85, 1), variant + 1, snowLine(0.2)), rockMaterial);
       instanceTemplateField(template, list).forEach((mesh) => world.add(mesh));
     });
   }
@@ -815,9 +930,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
       });
     };
     crowd([0.011, 0.015, 0.019, 0.023, 0.027, 0.031], outsideOf, 3);
-    crowd([0.652, 0.662, 0.672, 0.682, 0.692], insideOf, 4);
-    crowd([0.869, 0.873, 0.877, 0.881], outsideOf, 4);
-    crowd([0.212, 0.216], outsideOf, 4);
+    T.crowds.forEach(([marks, inside]) => crowd(marks, inside ? insideOf : outsideOf, 4));
     ambient.spectators = { fields: [], placements };
   }
 };

@@ -6127,6 +6127,9 @@ const makeWinterItemCrate = (accent = '#00E5FF') => {
 // and stays as the VISIBLE fallback until (unless) the GLB template
 // resolves; load failures count into the same telemetry mounts guard the
 // Miami set uses, so kart-playable fails loud on a 404.
+// The two wilderness tracks share one procedural dressing and backdrop
+// (summitDressing.js / summitBackdrop.js), themed by track.
+const wildDressing = (trackDef) => trackDef.dressing?.satoshiSummit || trackDef.dressing?.halvingCanyon;
 const ITEM_BOX_ASSETS = {
   'comeback-city': itemBoxCcCoinUrl,
   // Owner 2026-08-03, after playing the preview: "just bitcoin coins for the
@@ -6138,6 +6141,7 @@ const ITEM_BOX_ASSETS = {
   'penguin-village': itemBoxCcCoinUrl,
   // Preview track: the B coin is the Satoshi Summit's whole theme.
   'satoshi-summit': itemBoxCcCoinUrl,
+  'halving-canyon': itemBoxCcCoinUrl,
 };
 const itemBoxTemplateCache = new Map();
 // Scratch transforms for the instanced coin field — one compose per face
@@ -8469,7 +8473,9 @@ const createScene = ({
     // A track with no painted plates can draw its own at runtime (Satoshi
     // Summit: summitBackdrop.js, textures instead of URLs — see addBackdropRing).
     const strips =
-      SKY_LAB_STRIPS[trackDef.key] || (trackDef.dressing?.satoshiSummit ? createSummitBackdropStrips() : null) || {};
+      SKY_LAB_STRIPS[trackDef.key] ||
+      (wildDressing(trackDef) ? createSummitBackdropStrips(Boolean(trackDef.dressing.halvingCanyon)) : null) ||
+      {};
     camera.far = 1800;
     camera.updateProjectionMatrix();
     // Aerial perspective for the fog-exempt rings (see createSkyDome.js). The
@@ -8971,7 +8977,7 @@ const createScene = ({
   const propCount =
     addDistrictsAndProps(world, sampler, loader, trackDef, trackVisuals, ambient) + trackVisualPropCount;
   if (trackDef.dressing?.penguinVillage) addPenguinVillageDressing(world, sampler, trackDef, ambient);
-  if (trackDef.dressing?.satoshiSummit) {
+  if (wildDressing(trackDef)) {
     addSatoshiSummitDressing(world, sampler, trackDef, ambient, {
       addGlowSprite,
       createToonMaterial,

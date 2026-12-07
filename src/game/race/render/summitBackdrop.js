@@ -29,7 +29,9 @@ const hash01 = (n) => {
 // INTEGER harmonics (so the plate tiles round the ring without a seam) folded
 // into alpine ridges; the snow cap deepens with altitude and lights on the
 // slopes facing +x; dark gullies run down from the crest.
-const paintRange = (ctx, [seed, harmonics, sharp, topV, baseV, crest, rock, rockLow, lit, snow, shade]) => {
+// `flat` (Halving Canyon) cuts every summit off at that share of the layer's
+// height: the ridge becomes a row of mesas and buttes.
+const paintRange = (ctx, [seed, harmonics, sharp, topV, baseV, crest, rock, rockLow, lit, snow, shade, flat = 0]) => {
   const top = (1 - topV) * H;
   const base = (1 - baseV) * H;
   const terms = [];
@@ -41,7 +43,7 @@ const paintRange = (ctx, [seed, harmonics, sharp, topV, baseV, crest, rock, rock
     for (const [amp, k, phase] of terms) sum += amp * Math.sin((x / W) * Math.PI * 2 * k + phase);
     const value = sum / norm;
     const ridged = (1 - Math.abs(value)) ** 2;
-    heights[x] = top + (1 - (sharp * ridged + (1 - sharp) * (value * 0.5 + 0.5))) * (base - top);
+    heights[x] = top + Math.max(flat, 1 - (sharp * ridged + (1 - sharp) * (value * 0.5 + 0.5))) * (base - top);
   }
   const body = ctx.createLinearGradient(0, top, 0, H);
   body.addColorStop(0, rock);
@@ -109,17 +111,38 @@ const plate = (ranges, clouds) => {
   return texture;
 };
 
-let cachedStrips = null;
+const cachedStrips = [];
 // { far, near } textures for the monolith's backdrop rings, built once per
-// session. FAR (ring r780, h380, centre y140 -> world y -50..330): a tall hazy
-// range and a lower darker one, peaks topping out at v~0.62 (~14 degrees over
-// a valley camera) with the cloud sea filling v 0..0.34, so it meets the
-// fogged ground at the horizon from the valley and lies just under eye level
-// from the summit. NEAR (r590, h210, y78 -> -27..183): dark rock spires with
-// broken half-transparent wisps at their feet.
-export const createSummitBackdropStrips = () => {
+// session and theme. FAR (ring r780, h380, centre y140 -> world y -50..330): a
+// tall hazy range and a lower darker one, peaks topping out at v~0.62 (~14
+// degrees over a valley camera) with the cloud sea filling v 0..0.34, so it
+// meets the fogged ground at the horizon from the valley and lies just under
+// eye level from the summit. NEAR (r590, h210, y78 -> -27..183): dark rock
+// spires with broken half-transparent wisps at their feet.
+// canyon: the same two rings as sunlit red-rock mesas standing in dust haze.
+export const createSummitBackdropStrips = (canyon = false) => {
   if (typeof document === 'undefined') return null;
-  if (!cachedStrips) cachedStrips = {
+  const slot = canyon ? 1 : 0;
+  if (!cachedStrips[slot]) cachedStrips[slot] = canyon
+    ? {
+        far: plate(
+          [
+            [3, 9, 0.72, 0.56, 0.3, 9, '#c07a58', '#cf9470', '#f3c898', '#e2ac80', '#a9624a', 0.34],
+            [11, 12, 0.8, 0.45, 0.26, 7, '#a2502f', '#b8683f', '#f0b47e', '#d48e5c', '#873c26', 0.4],
+          ],
+          [5, 0.34, 0.18, '#e2b890', '#f4d6b2', '#d6a078', 1]
+        ),
+        near: plate([[23, 14, 0.86, 0.47, 0.18, 7, '#7e3420', '#98482c', '#e49e66', '#bc6c40', '#662818', 0.44]], [
+          41,
+          0.24,
+          0.08,
+          '#dba87e',
+          '#f0cca6',
+          'rgba(214,160,120,0)',
+          0.8,
+        ]),
+      }
+    : {
     far: plate(
       [
         [3, 9, 0.72, 0.62, 0.3, 26, '#4b4f8e', '#5b5f9c', '#c9cdf4', '#a9aee4', '#8a8fc9'],
@@ -137,7 +160,7 @@ export const createSummitBackdropStrips = () => {
       0.8,
     ]),
   };
-  return cachedStrips;
+  return cachedStrips[slot];
 };
 
 // Curtains: [azimuth start, azimuth span, base y, height, seed, hem wave]. On a

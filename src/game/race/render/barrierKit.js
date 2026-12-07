@@ -33,6 +33,7 @@ const KIT_COLORS = {
   'penguin-village': ['#9fefff', '#f4fbff', '#b98cff', '#7fe8ff'],
   // Satoshi Summit: the magenta/cyan neon the blue-hour track speaks in.
   'satoshi-summit': ['#ff4fd8', '#36e2ff', '#ffd34f', '#a98bff'],
+  'halving-canyon': ['#ffd34f', '#16b9c9', '#fff3dc', '#ff7a3c'],
 };
 
 const ATLAS_WIDTH = 1024;
