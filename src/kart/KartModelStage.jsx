@@ -140,6 +140,9 @@ const DRIVER_LEAN = 0.13; // matches mountDriverAvatar's rest pose
 const HERO_YAW = 0.7;
 const SWAY = 0.2;
 const SWAY_SECONDS = 11;
+// Shortest gap between two stage frames: every frame of a 60 Hz display (16.7
+// ms), every second frame of a 120 Hz one (8.3 ms).
+const STAGE_FRAME_MS = 15;
 const CAMERA_FOV = 30;
 // In units of the rig's height, so every kart gets the same view: the camera
 // sits below the driver's shoulders and looks slightly up at the rig.
@@ -618,7 +621,26 @@ export const KartModelStage = ({ accent = null, characterKey, kartKey, paint = n
     let raf = 0;
     let last = performance.now();
     let swayClock = 0;
+    // The stage only draws when someone can see it, and at most about 60
+    // times a second. It used to draw on every display frame: 120 a second on
+    // a ProMotion phone, and still drawing while the page was scrolled down
+    // to the racer and kart lists with the stage off the top of the screen.
+    // The sway takes 11 seconds a cycle; nothing here needs more than 60.
+    let onScreen = true;
+    const visibility =
+      typeof IntersectionObserver === 'function'
+        ? new IntersectionObserver((entries) => {
+            onScreen = entries[entries.length - 1]?.isIntersecting !== false;
+          })
+        : null;
+    visibility?.observe(canvas);
     const tick = (nowMs) => {
+      raf = requestAnimationFrame(tick);
+      if (!onScreen || document.hidden) {
+        last = nowMs;
+        return;
+      }
+      if (nowMs - last < STAGE_FRAME_MS) return;
       const dt = Math.min(0.05, (nowMs - last) / 1000);
       last = nowMs;
       const still = reducedMotionRef.current;
@@ -655,13 +677,13 @@ export const KartModelStage = ({ accent = null, characterKey, kartKey, paint = n
           yaw: turntable.rotation.y,
         };
       }
-      raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
 
     return () => {
       cancelAnimationFrame(raf);
       observer.disconnect();
+      visibility?.disconnect();
       // Before renderer.dispose(): the shared textures (three's DFG lookup,
       // cached GLB maps) would otherwise keep this stage's renderer alive
       // once per trip through the menu. See releaseTextures.js.

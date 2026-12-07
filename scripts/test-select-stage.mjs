@@ -103,6 +103,39 @@ const run = async () => {
     await page.waitForTimeout(1000);
     const after = await page.evaluate(() => window.__comebackCityKartSelectStage?.frames || 0);
     check('render loop is live', after > before + 10, { after, before });
+    // ...but no faster than a 60 Hz display needs, whatever the display does.
+    check('stage draws at most about 60 frames a second', after - before <= 75, { after, before });
+
+    // Scrolled off the top of the screen (the racer and kart lists are below
+    // it on a phone), the stage stops drawing, and starts again when it is
+    // back in view.
+    const framesOver = async (ms) => {
+      const start = await page.evaluate(() => window.__comebackCityKartSelectStage?.frames || 0);
+      await page.waitForTimeout(ms);
+      return (await page.evaluate(() => window.__comebackCityKartSelectStage?.frames || 0)) - start;
+    };
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ height: 430, width: 932 });
+    await page.waitForTimeout(400);
+    const offScreen = await page.evaluate(async () => {
+      const tiles = [...document.querySelectorAll('[data-testid^="race-kart-"]')];
+      tiles[tiles.length - 1].scrollIntoView({ block: 'end' });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const box = document.querySelector('[data-testid="race-select-stage"] canvas').getBoundingClientRect();
+      return box.bottom <= 0 || box.top >= window.innerHeight;
+    });
+    check('the stage can be scrolled off a phone-sized screen', offScreen);
+    const hiddenFrames = await framesOver(800);
+    check('off screen, the stage stops drawing', hiddenFrames <= 2, { hiddenFrames });
+    await page.evaluate(async () => {
+      document.querySelector('[data-testid="race-select-stage"]').scrollIntoView({ block: 'start' });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    const shownFrames = await framesOver(800);
+    check('back in view, it draws again', shownFrames > 10, { shownFrames });
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(400);
 
     // Changing the pick must reload the stage, not just the tiles.
     await page.click('[data-testid="race-kart-satstacker"]');
