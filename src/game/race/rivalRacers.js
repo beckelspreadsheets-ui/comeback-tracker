@@ -20,6 +20,7 @@ import {
 } from './heldItems.js';
 import { launchAir, TRICK_FEEL, updateAir } from './airTricks.js';
 import { breakableHitFor } from './raceBreakables.js';
+import { createRivalDrivers, driveRival, rivalItemIntent } from './rivalDrivers.js';
 import {
   applyCrosserHitToRacer,
   crosserAvoidanceLanes,
@@ -299,11 +300,16 @@ export const KART_CONTACT = {
   wobbleDuration: 0.55, // seconds of visual shake; no steering loss
 };
 
-export const createRivalRacers = (rivals, { gridProgress = 0 } = {}) =>
-  rivals.map((rival, index) => ({
+// `seed` puts a DRIVER in each kart (rivalDrivers.js): strengths, lines,
+// passing, mistakes and item intent, all drawn from that one number. Without
+// it the field runs the plain sim, which is what the contact tests drive.
+export const createRivalRacers = (rivals, { gridProgress = 0, seed } = {}) => {
+  const drivers = seed === undefined ? [] : createRivalDrivers(rivals.map((rival) => rival.name), seed);
+  return rivals.map((rival, index) => ({
     air: { airborne: false, big: false, height: 0, spin: 0, trickArmed: false, trickDone: false, verticalVel: 0, wasAction: false },
     boostTimer: 0,
     bumpCooldown: 0,
+    driver: drivers[index] || null,
     lane: rival.lane,
     laneVel: 0,
     lap: 1,
@@ -322,6 +328,7 @@ export const createRivalRacers = (rivals, { gridProgress = 0 } = {}) =>
     spinTimer: 0,
     wobbleTimer: 0,
   }));
+};
 
 export const totalProgressOf = (racer) => racer.lap - 1 + racer.progress;
 
@@ -414,6 +421,8 @@ export const updateRivalRacers = (field, ctx) => {
     // Spin-out (banana hit): the kart twirls, bleeds speed, and skips its
     // racing brain until it recovers.
     if (rival.spinTimer > 0) {
+      // Being spun ends whatever mistake the driver was in the middle of.
+      if (rival.driver) rival.driver.mistake = null;
       rival.spinTimer = Math.max(0, rival.spinTimer - dt);
       rival.speed = Math.max(46, rival.speed - 160 * dt);
       rival.previousProgress = rival.progress;
@@ -465,7 +474,13 @@ export const updateRivalRacers = (field, ctx) => {
         ? Math.sqrt((soul.authority * soul.risk) / (Math.pow(kappaEff, 0.7) * CORNER_LOAD_K))
         : Infinity;
     const wobble = 1 + Math.sin(rival.progress * 53 + index * 2.4) * soul.wobble;
-    let targetSpeed = Math.min(maxSpeed * soul.pace * arcPace * bandProduct * wobble * rivalPace, cornerCap);
+    // The driver in the seat (rivalDrivers.js): pace-neutral offsets for where
+    // they are strong, a lift while they are making a mistake, and their line.
+    const drive = rival.driver ? driveRival(rival, index, field, ctx, kappaAhead) : null;
+    let targetSpeed =
+      Math.min(maxSpeed * soul.pace * arcPace * bandProduct * wobble * rivalPace * (drive ? drive.pace : 1), cornerCap) *
+      (drive ? drive.lift : 1);
+    if (drive?.tow) rival.boostTimer = Math.max(rival.boostTimer, drive.tow);
     if (rival.boostTimer > 0) targetSpeed = Math.min(boostSpeed, targetSpeed + 70);
     rival.boostTimer = Math.max(0, rival.boostTimer - dt);
     rival.speed =
@@ -475,7 +490,7 @@ export const updateRivalRacers = (field, ctx) => {
 
     // Racing line: pull toward the inside of the upcoming corner, detour to
     // boost pads, and (Orange Muscle) hunt the player's lane when close.
-    let targetLane = clamp(kappaAhead * 90, -1, 1) * 0.55;
+    let targetLane = drive ? drive.baseLane : clamp(kappaAhead * 90, -1, 1) * 0.55;
     boostPads.forEach((pad) => {
       const aheadBy = wrap01(pad.progress - rival.progress);
       if (aheadBy > 0 && aheadBy < 0.018) targetLane = pad.side || 0;
@@ -484,6 +499,9 @@ export const updateRivalRacers = (field, ctx) => {
       targetLane = lerp(targetLane, player.lane, 0.75);
     }
     targetLane += Math.sin(raceTime * 0.9 + index * 2.1) * 0.05;
+    // Pulling out to pass, covering the player's line, running wide on a
+    // mistake. Applied before hazard avoidance, which keeps the last word.
+    if (drive) targetLane = clamp(targetLane + drive.offset, -0.82, 0.82);
 
     // Crosser avoidance: steer away from fish carts / penguin marches ahead.
     if (crossers?.instances?.length) {
@@ -540,7 +558,17 @@ export const updateRivalRacers = (field, ctx) => {
     // pops a cocoa boost. Comeback pressure flows both ways.
     if (fishBones) {
       const action = rivalItemActionAt(index, rival.previousProgress, rival.progress);
-      if (action === 'fishbone') {
+      if (drive) {
+        // With a driver the gate HANDS OVER the item and the driver decides
+        // when it is worth using (rivalItemIntent): same items, same number of
+        // them, used at a kart instead of at a place.
+        const intent = rivalItemIntent(rival, index, field, ctx, action, drive.profile);
+        if (intent?.boost) rival.boostTimer = Math.max(rival.boostTimer, 0.9);
+        else if (intent?.drop) dropFishBone(fishBones, rival.name, rival.progress, rival.lane, trackLength);
+        else if (intent && ctx.projectiles) {
+          throwSnowball(ctx.projectiles, rival.name, rival.progress, clamp(intent.throwLane, -wallLane, wallLane), rival.speed, rival.projectileSkin, trackLength);
+        } else if (intent) dropFishBone(fishBones, rival.name, rival.progress, rival.lane, trackLength);
+      } else if (action === 'fishbone') {
         if (ctx.projectiles && gapSeconds < -0.8) {
           throwSnowball(ctx.projectiles, rival.name, rival.progress, rival.lane, rival.speed, rival.projectileSkin, trackLength);
         } else {

@@ -180,6 +180,7 @@ import {
 import { createBasicMaterial } from './race/render/createKartModel.js';
 import { createMomentSample, resolveMoments, sampleMoments } from './race/paletteMoments.js';
 import { arcProgressScaleFor, LANE_ARC, laneLimitFor } from './race/physics/kartPhysics.js';
+import { rivalSeedFor } from './race/rivalDrivers.js';
 import { SURFACE_ROAD_SHEEN, SURFACE_ROAD_TINT, SURFACE_TYPES, surfaceTypeAt } from './race/physics/surfacePhysics.js';
 import {
   RACE_RENDER_SCALE,
@@ -1068,7 +1069,7 @@ const createInitialRace = (
   rescues: 0,
   raceTime: 0,
   // Independent rival sim (Phase 2) — player starts at the back of the grid.
-  rivals: createRivalRacers(rivalSeats, { gridProgress: startProgressFor(trackDef) }),
+  rivals: createRivalRacers(rivalSeats, { gridProgress: startProgressFor(trackDef), seed: rivalSeedFor(trackDef.key) }),
   // K4: crosser hazards (pure sim state; rivals already know how to dodge
   // them — rivalRacers has consumed `crossers` since Phase 0.4).
   crossers: trackDef.crossers?.length ? createCrossers(trackDef) : null,
@@ -10127,6 +10128,7 @@ const publishTelemetry = (
     classicCoinsLost: race.classic ? race.classic.coinsLost : 0,
     rivalCount: race.rivals.length,
     rivalPositions: rivalPositionsOf(playerTotalOf(race), race.rivals),
+    rivalMistakes: race.rivals.reduce((sum, rival) => sum + (rival.driver?.mistakes || 0), 0),
     route: mode === 'spike' ? 'race-3d-spike' : 'race',
     routeProgress: Number(race.progress.toFixed(3)),
     speed: Math.round(race.speed),
@@ -12571,6 +12573,7 @@ export const ComebackCityThreeKartRace = ({
             laneScale: engine.sampler.widthAt(race.progress) * 0.44,
             maxSpeed: MAX_SPEED,
             catchUp: raceClass.catchUp,
+            rivalErrors: raceClass.rivalErrors,
             // Classic: MK64's class speeds for the whole field, trimmed by the
             // measured per-version, per-class CLASSIC_RIVALS.pace, and a band that chases.
             rivalPace: race.classic ? raceClass.classicSpeed * (classicPaceOverride ?? CLASSIC_RIVALS.pace[race.handling][raceClass.key]) : raceClass.rivalPace,

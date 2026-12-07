@@ -317,6 +317,8 @@ export const marchHitFor = (march, progress, lane, trackLength) =>
 
 // Deterministic rival item behavior: each rival fires at fixed progress
 // gates each lap — bumper personalities drop fish bones, racers boost.
+// With a driver in the seat (rivalDrivers.js) the gate only HANDS the item
+// over; rivalItemIntent decides when it is used.
 export const rivalItemActionAt = (rivalIndex, previousProgress, progress) => {
   const gates = [
     { action: 'fishbone', at: 0.31 },
