@@ -221,7 +221,9 @@ export const createGroundTerrain = ({ bridgeBand = null, centreAt, edgeReach, fi
   // feet, leaving daylight under the barrier.
   const followY = new Float32Array(samples);
   for (let sample = 0; sample < samples; sample += 1) {
-    followY[sample] = inBridge(sample / samples) ? 0 : centreY[sample];
+    // bridgeBand.base: the level the deck stands on when the bridge is on
+    // raised ground (Halving Canyon's rim); the shipped bridges stand on 0.
+    followY[sample] = inBridge(sample / samples) ? bridgeBand.base || 0 : centreY[sample];
   }
 
   const fillAt =
@@ -414,10 +416,9 @@ export const createGroundTerrain = ({ bridgeBand = null, centreAt, edgeReach, fi
       footY -= Math.min(BEND_ALLOWANCE_CAP, bend);
     }
 
-    let lift = 0;
-    if (!inBridge(nearestSample / samples)) {
-      lift = footY * (1 - terrainFade);
-    }
+    // Under a bridge deck the ground stays at the deck's base (0 unless the
+    // track says otherwise), not at the deck's own height.
+    let lift = (inBridge(nearestSample / samples) ? bridgeBand.base || 0 : footY) * (1 - terrainFade);
     // Outside the flat band the ground blends to the fill, not to the plane.
     if (fillAt) lift += fillHeight * terrainFade;
     // Another pass of the track close enough that this vertex's triangles can
