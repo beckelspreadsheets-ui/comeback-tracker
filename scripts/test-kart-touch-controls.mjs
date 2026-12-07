@@ -177,6 +177,24 @@ try {
     await context.close();
   }
 
+  // ── Tilt in Retro: Classic squares the stick, tilt must not be squared twice ──
+  {
+    const { context, page, pageErrors } = await openRace({ handling: 'retro' });
+    await page.evaluate(() => document.querySelector('[data-testid="race-touch-tilt"]').click());
+    await page.waitForFunction(() => document.querySelector('[data-testid="race-touch-tilt"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+    // 15 degrees is about a third of the turn (0.34). Classic turns
+    // stick^2, so the stick has to read about 0.58 for the kart to get it;
+    // the tilt curve alone (0.34) would be an eighth of the turn.
+    const gentle = await hold(page, pose(15, 35, 1));
+    check('Retro: a 15 degree tilt asks for about a third of the turn', gentle ** 2 > 0.27 && gentle ** 2 < 0.42, `stick ${gentle}, turn ${(gentle ** 2).toFixed(2)}`);
+    const full = await hold(page, pose(32, 35, 1));
+    check('Retro: a 30 degree tilt is full lock', full > 0.97, `stick ${full}`);
+    const left = await hold(page, pose(-15, 35, -1));
+    check('Retro: and the same to the left, the other way round', left < 0 && left ** 2 > 0.27 && left ** 2 < 0.42, `stick ${left}`);
+    check('no page errors (Retro tilt)', pageErrors.length === 0, pageErrors.join(' | '));
+    await context.close();
+  }
+
   // ── Saved "Tilt on" on a new launch (iOS motion permission) ─────────────
   {
     const { context, page, pageErrors } = await openRace({ iosPermission: true, savedTilt: true });

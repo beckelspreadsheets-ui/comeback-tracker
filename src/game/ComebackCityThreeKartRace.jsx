@@ -98,6 +98,7 @@ import {
   classicWorldVelocity,
   createClassicState,
   MIX,
+  classicStickForTurn,
   isClassicHandling,
   makeBarrierOffsetLookup,
   stepClassicBody,
@@ -10552,7 +10553,11 @@ export const ComebackCityThreeKartRace = ({
       side = tiltSide(side, { angle, beta: event.beta ?? 0, gamma: event.gamma ?? 0 });
       const roll = tiltRoll({ beta: event.beta ?? 0, gamma: event.gamma ?? 0, side });
       const now = performance.now();
-      smoothed = smoothTiltAxis(smoothed, tiltAxis(roll), now - lastAt);
+      // Classic squares the stick; tilt has its own curve, so it asks for
+      // the turn itself (classicStickForTurn has the numbers).
+      const turn = tiltAxis(roll);
+      const stick = isClassicHandling(resolvedHandlingRef.current) ? classicStickForTurn(turn) : turn;
+      smoothed = smoothTiltAxis(smoothed, stick, now - lastAt);
       lastAt = now;
       inputRef.current = { ...inputRef.current, steerAxis: smoothed };
       // Test builds only: one line a second to the device console, so a

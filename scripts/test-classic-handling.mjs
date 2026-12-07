@@ -23,6 +23,7 @@ import {
   CLASSIC,
   classicSlipStep,
   classicSpeedStep,
+  classicStickForTurn,
   classicSurfaceAt,
   classicWallStep,
   createClassicState,
@@ -473,6 +474,15 @@ for (const trackDef of tracks) {
   );
   check(share < 0.7, 'a kart that never steers covers under 70% of the road the autoplay does', `${(share * 100).toFixed(0)}%`);
   if (VERBOSE) process.stdout.write(`  ${JSON.stringify({ best, blind })}\n`);
+}
+
+process.stdout.write('\ntilt in Classic\n');
+{
+  // Tilt asks for a share of the turn; the stick it sends undoes the stick curve.
+  const turnFor = (stick) => Math.sign(stick) * Math.abs(stick) ** CLASSIC.steerExponent;
+  const worst = Math.max(...[-1, -0.6, -0.34, -0.05, 0, 0.05, 0.34, 0.6, 1].map((turn) => Math.abs(turnFor(classicStickForTurn(turn)) - turn)));
+  check(worst < 1e-9, 'the stick tilt sends asks for exactly the share of the turn tilt wants', `worst error ${worst.toExponential(1)}`);
+  check(classicStickForTurn(2) === 1 && classicStickForTurn(-2) === -1 && classicStickForTurn(NaN) === 0, 'and stays inside the stick');
 }
 
 // The rival pace table is read as pace[handling][class] inside the race's

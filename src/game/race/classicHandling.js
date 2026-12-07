@@ -181,6 +181,21 @@ export const classicFullLockYaw = (speed) => {
   return Math.max(pivot, Math.min(v / CLASSIC.minTurnRadius, bySpeed));
 };
 
+// The stick value that asks for `turn` (-1..1) of the full-lock turn: the
+// inverse of the stick curve (yaw = |stick|^steerExponent).
+//
+// For tilt. The curve is there for a thumb stick or a pad, where the middle
+// of the travel wants to be gentle. Tilt has its own curve already
+// (tiltSteer.js: a 15 degree turn is about a third of full steer), and the
+// two multiplied: 15 degrees of tilt asked for 12% of the turn, 20 degrees
+// for 30%. The owner plays Retro and Classic Mix, and on the phone "the tilt
+// barely works to control the cart even at 50CC" (2026-11-25). With this,
+// tilt asks Classic for the same share of the turn as it asks Assisted.
+export const classicStickForTurn = (turn) => {
+  const t = clamp(Number.isFinite(turn) ? turn : 0, -1, 1);
+  return Math.sign(t) * Math.abs(t) ** (1 / CLASSIC.steerExponent);
+};
+
 // The most the kart can turn its travel direction without sliding, rad/s:
 // what the stick asks at full lock, or what the tyres hold, whichever is less.
 export const classicGripYaw = (speed, gripScale = 1) => {

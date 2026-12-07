@@ -236,3 +236,24 @@ scripts/verify-preview-deploy.mjs <unique url>` (and mix, and none).
 
 Preview deploys of this branch go to their own Pages alias
 (`classic-handling`), never to aaa-preview or production.
+
+## Touch notes (2026-12-07)
+
+- **Tilt is not squared twice.** Classic turns `stick^2`; tilt has its own
+  curve (`tiltSteer.js`). Multiplied, a 15 degree tilt asked for 12% of the
+  turn. Tilt now sends `classicStickForTurn(turn)`, so it asks Classic for
+  the same share of the turn as it asks Assisted (15 degrees: about a
+  third). The thumb stick is unchanged: its own 1.3 curve and Classic's
+  square still multiply (half a drag is about a sixth of the turn). Whether
+  the thumb wants the same treatment is a question for the owner.
+- **A quick steer is not a flick** (`touchFlick.js`): the flick that starts
+  a slide is judged over 80 ms (48 px at 1.4 px/ms, one direction), not on
+  one pointer step.
+- Both are checked in a browser by `npm run test:kart:touch-controls`
+  (desktop Chromium, synthetic events). Neither has been on a phone.
+- Measured at a desk, not a finding about feel: the demo driver with slides
+  and braking both switched off (what tilt-only steering with auto-throttle
+  amounts to) touches a wall 8 to 12 times in two laps at 50cc. Extra grip
+  (up to +40%) did not change that, so it is the demo driver's late,
+  squared steering and not the tyres; it says nothing reliable about whether
+  a person can take every 50cc corner on steering alone.
