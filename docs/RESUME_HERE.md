@@ -1,5 +1,34 @@
 # RESUME HERE — Penguin Kart game
 
+## 2026-12-07 — fourth track: Halving Canyon (PREVIEW, not in the cup)
+
+Branch `work-track4`. A red-rock mining gulch in clear daylight, the one
+track that is not a dusk. Key `halving-canyon`, 11,076 units, 9 corners.
+Hidden like Satoshi Summit was: in `PREVIEW_TRACKS`
+(`src/game/race/tracks/index.js`), so the setup screen lists it only behind
+`?previewTracks=1`, the Grand Prix does not include it, and
+`?track=halving-canyon` races it directly. **The owner has not approved it.**
+
+- Layout and data: `src/game/race/tracks/halvingCanyon.js` (the lap is
+  described at the top of the file). The rim is a plateau 36 above the canyon
+  floor, made of terrain bands that cross the lap line, and the trestle
+  stands on it (`bridgeBand.base`, new in `groundTerrain.js`; the other
+  tracks leave it out and are unchanged).
+- Look: no new files and no images. `summitDressing.js` and
+  `summitBackdrop.js` take a theme (the `SUMMIT` / `CANYON` tables at the top
+  of the dressing); the canyon adds mesas, cacti, a two-tier butte under the
+  coin tower and a row of mining rigs. Belt, grade, haze, barrier colours and
+  the setup stage have a `halving-canyon` entry each.
+- Fixed on both wilderness tracks: crevasse spires no longer come up
+  through the bridge deck (they did on Satoshi Summit too).
+- To put it in the cup: move it from `PREVIEW_TRACKS` to `KART_TRACKS`, then
+  the picker grid (`length % 3`), the soak and playable-proof track lists,
+  the store text ("three big tracks") and the store shots all need a look.
+- Owed: its own music bed (it plays Comeback City's; prompt in
+  `scripts/elevenlabs-plans/beds.json`), menu art (the stage borrows Penguin
+  Village's plate hue-turned, the menu page falls back to the city), and a
+  phone run. JS gzip is 556 of 560 KiB with it in.
+
 ## 2026-12-07 — touch controls: tilt, flick, a browser gate (read first)
 
 Battery: **18/18** on the Retro retune commit, the last code change of the

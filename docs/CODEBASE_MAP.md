@@ -243,7 +243,7 @@ sequenceDiagram
 
 ## Navigation Guide
 
-- **Add a new track** → author a `TrackDefinition` in `src/game/race/tracks/<name>.js` (use `buildCenterline` for the centerline), register it in `race/tracks/index.js`. Add palette/dressing flags; wire any custom dressing in the runtime's dressing handler. Keep it Three.js-free so QA scripts import it.
+- **Add a new track** → author a `TrackDefinition` in `src/game/race/tracks/<name>.js` (use `buildCenterline` for the centerline), register it in `race/tracks/index.js`. Add palette/dressing flags; wire any custom dressing in the runtime's dressing handler. Keep it Three.js-free so QA scripts import it. Precedent for everything a track key touches: the Halving Canyon commits on `work-track4` (2026-12-07) and the Satoshi Summit ones before them; a new track starts in `PREVIEW_TRACKS`.
 - **Add/tune a race item** → `src/game/race/heldItems.js` (live 3D): add to `ITEM_KEYS`, `ITEM_LABELS`, a feel constant, the position-tier tables, and an update/hit handler; the god-file consumes these. (Legacy 2D path = `raceItems.js`.)
 - **Tune kart physics/feel** → `src/game/race/physics/kartTuning.js` (`VEHICLES`, `DRIFT_TUNING`) and `driftFeel.js`/`airTricks.js`.
 - **Add a character/kart** → `KART_CHARACTERS` / `KART_OPTIONS` in `ComebackCityThreeKartRace.jsx`; add portrait PNGs (`src/assets/`), wire rival personality matching in `rivalRacers.js`.
