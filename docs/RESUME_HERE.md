@@ -1,5 +1,68 @@
 # RESUME HERE — Penguin Kart game
 
+## 2026-12-07 — touch controls: tilt, flick, a browser gate (read first)
+
+Battery: **18/18** on e72e7529 (desktop Chromium); the commits after it ran
+the quick gates only (see the end of this section for the last full run).
+**Nothing in this section has been on a phone.** The phone's last install
+(e8977fb7, 2026-11-27) expired about 2026-12-04; the owner never reported
+how it played.
+
+What the owner said on the phone (2026-11-25, two installs): "the turn to
+drift is way too aggressive", "the tilt barely works to control the cart
+even at 50CC", then after a first fix "tilting doesn't even seem to work at
+all" and drift "Still too aggressive". On 2026-11-27 the owner said they
+play **Retro and Classic Mix**, not Assisted.
+
+Fixed since, in order. Each is a reasoned cause, none confirmed on a device:
+- `dbf68faa` tilt reads the wheel angle in the screen plane, not the lift of
+  the long edge (under-read when the phone is leaned back).
+- `8242dabc` a saved "Tilt on" re-asks iOS for motion access on the first
+  touch of a new launch (iOS forgets the permission; the toggle read "on"
+  with no readings). Best explanation for "doesn't work at all".
+- `686c5093`, `e8977fb7` softer Classic power slide (swing 0.32 / 0.68 /
+  1.55 rad/s out / centred / in).
+- `aee82c14` Assisted drift can be steered. A guess made before the owner
+  said they do not play Assisted; ask whether to keep it.
+- `09704b95` which way round the phone is held comes from gravity, not
+  `screen.orientation`. On desktop Chromium a landscape window reports
+  angle 0 and the old code then steered by leaning the phone back and
+  forth. In the iOS 27.2 simulator the app's web view reports 90 /
+  landscape-primary, so this was probably NOT the phone's problem; it is
+  robustness. The soft-lock rule was the opposite sign of the angle rule
+  for the same pose and now agrees with it.
+- `bd6c768c` a quick thumb steer no longer starts a drift. The flick was
+  judged on one pointer step; now 48 px at 1.4 px/ms inside 80 ms, one
+  direction (`race/touchFlick.js`). My reading of "the turn to drift is way
+  too aggressive".
+- `cd36c1be` Classic squares the
+  stick and tilt has its own curve; multiplied, 15 degrees of tilt asked for
+  12% of the turn. Tilt now asks Classic for the same share as Assisted.
+  The thumb stick still gets both curves; not changed, ask the owner.
+- `e72e7529` **new gate `npm run test:kart:touch-controls`**, in the battery
+  (18 gates now): tilt both ways round with no orientation API, the motion
+  permission re-ask, thumb over tilt, quick steer against flick, tilt in
+  Retro. It fails 11 checks on the code before `09704b95`.
+- `81190653` setup stage draws only when visible and at most 60 frames a second (was
+  every display frame, 120 on the phone, even scrolled off screen).
+- `1b2fdd1e` store slots 4 and 6 re-taken with Block Reward v3.
+- `18e772c1` test builds print one `[screen]` line at launch (orientation,
+  window size, pointer, whether motion needs asking).
+
+Reading the phone's console works (tried in the simulator): launch with
+`xcrun devicectl device process launch --console --terminate-existing
+--device 00008160-0016112018A1400A com.showcasedesigns.penguinkart.dev`
+(phone plugged in and unlocked) and JS lines arrive as `⚡️  [log] - ...`
+about ten seconds after launch. Simulator: `xcodebuild ... -sdk
+iphonesimulator -derivedDataPath .dd-sim CODE_SIGNING_ALLOWED=NO build` in
+`~/PenguinKart-PhoneBuild`, `xcrun simctl install`, `xcrun simctl launch
+--console-pty`. No signing, no prompt. The simulator has no motion sensor.
+
+Next with the owner at the Mac: warn about the codesign keychain prompt,
+install, launch with the console, have them race Retro with Tilt on and try
+a quick steer and a flick, read the `[tilt]` lines, then ask how tilt and
+drift feel (AskUserQuestion).
+
 ## 2026-11-24 — soak gate fixed, Block Reward rebuilt, store shots re-taken (read first)
 
 Battery on this state: **17/17** (desktop Chromium). Bundle: images 2.283 of
