@@ -400,8 +400,16 @@ export const CLASSIC_RIVALS = Object.freeze({
     // One run a value is noisy (a 6th next to two wins is one bad item hit),
     // so these are the middle of the band, not a measured optimum. Mix was
     // raced at its old values and left alone: 3,6,1 at 50cc, 4,5,2 at 100cc.
-    mix: Object.freeze({ '50cc': 0.89, '100cc': 0.88, '150cc': 1 }),
-    retro: Object.freeze({ '50cc': 0.9, '100cc': 0.86, '150cc': 1 }),
+    //
+    // ONE STEP DOWN 2026-12-07, with the rival drivers (rivalDrivers.js). They
+    // slipstream each other and pick their moment with items, and in Classic,
+    // where the field finishes inside a second, that cost the autoplay about a
+    // place: over two runs a cell (two rival seeds for the new build) the mean
+    // finish went 4.2 / 4.3 / 3.7 / 4.0 -> 4.7 / 4.8 / 5.2 / 5.0 (retro 50,
+    // retro 100, mix 50, mix 100). At 0.01 lower each it is 3.0 / 3.7 / 3.5 /
+    // 4.5, six races a cell. Assisted did not move and is untouched.
+    mix: Object.freeze({ '50cc': 0.88, '100cc': 0.87, '150cc': 1 }),
+    retro: Object.freeze({ '50cc': 0.89, '100cc': 0.85, '150cc': 1 }),
   }),
   rubberBand: Object.freeze({
     aheadMaxSeconds: 6,

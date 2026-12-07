@@ -207,6 +207,14 @@ a value), one run each: retro 50cc 0.86: 1,1,1 · 0.88: 6,1,1 · 0.89: 1,3,2 ·
 6,3,5 · 0.87: 4,3,6, set **0.86**. Mix raced 3,6,1 and 4,5,2 at its values
 and was left alone. Single runs are noisy; a human check still decides.
 
+**One step down 2026-12-07, with the rival drivers** (`rivalDrivers.js`):
+rivals now slipstream each other and choose when to use an item, and with the
+Classic field finishing inside a second that cost the autoplay about a place
+(mean finish over six races a cell, retro 50 / retro 100 / mix 50 / mix 100:
+4.2 / 4.3 / 3.7 / 4.0 before, 4.7 / 4.8 / 5.2 / 5.0 with the drivers). Each
+value is 0.01 lower: retro **0.89** / **0.85**, mix **0.88** / **0.87**, which
+raced 3.0 / 3.7 / 3.5 / 4.5. Assisted did not move and is untouched.
+
 One run per value, and the two 0.89s were interpolated, not raced. The gap
 between "autoplay wins" and "autoplay is last" is only about 0.05, so a
 human check decides the last 0.01-0.02. Not deployed.
