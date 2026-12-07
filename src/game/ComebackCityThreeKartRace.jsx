@@ -10662,6 +10662,14 @@ export const ComebackCityThreeKartRace = ({
     }
     return raceClassByKey(difficulty);
   }, [difficulty]);
+  // ?classicPace=0.91 replaces the Classic rival pace for this page, for the
+  // difficulty probe that tunes CLASSIC_RIVALS.pace (the store build wipes
+  // the address, so it does nothing there).
+  const classicPaceOverride = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    const forced = Number(new URLSearchParams(window.location.search).get('classicPace'));
+    return forced > 0.5 && forced < 1.5 ? forced : null;
+  }, []);
   // The bed follows the track. Declared after trackKey (and so after the
   // audio effect above) purely so audioRef is populated by the time this
   // runs. No-op until a bed file for this track key exists; the request is
@@ -12512,7 +12520,7 @@ export const ComebackCityThreeKartRace = ({
             catchUp: raceClass.catchUp,
             // Classic: MK64's class speeds for the whole field, trimmed by the
             // measured per-version, per-class CLASSIC_RIVALS.pace, and a band that chases.
-            rivalPace: race.classic ? raceClass.classicSpeed * CLASSIC_RIVALS.pace[race.handling][raceClass.key] : raceClass.rivalPace,
+            rivalPace: race.classic ? raceClass.classicSpeed * (classicPaceOverride ?? CLASSIC_RIVALS.pace[race.handling][raceClass.key]) : raceClass.rivalPace,
             rubberBand: race.classic ? CLASSIC_RIVALS.rubberBand : undefined,
             ramps: trackDef.ramps,
             projectiles: race.projectiles,
