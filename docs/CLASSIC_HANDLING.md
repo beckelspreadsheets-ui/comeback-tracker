@@ -243,9 +243,10 @@ Preview deploys of this branch go to their own Pages alias
   curve (`tiltSteer.js`). Multiplied, a 15 degree tilt asked for 12% of the
   turn. Tilt now sends `classicStickForTurn(turn)`, so it asks Classic for
   the same share of the turn as it asks Assisted (15 degrees: about a
-  third). The thumb stick is unchanged: its own 1.3 curve and Classic's
-  square still multiply (half a drag is about a sixth of the turn). Whether
-  the thumb wants the same treatment is a question for the owner.
+  third). The thumb stick got the same treatment later that day (owner:
+  "Too weak, then sudden"): half a drag is about 40% of the turn, where its
+  own 1.3 curve times Classic's square gave a sixth. Pads and keys are
+  unchanged.
 - **A quick steer is not a flick** (`touchFlick.js`): the flick that starts
   a slide is judged over 80 ms (48 px at 1.4 px/ms, one direction), not on
   one pointer step.

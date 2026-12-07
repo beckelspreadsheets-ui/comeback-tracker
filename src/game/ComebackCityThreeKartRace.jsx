@@ -14640,7 +14640,13 @@ export const ComebackCityThreeKartRace = ({
       steerIndicatorRef.current?.classList.add('three-kart-race__steer-indicator--drifting');
     }
     const drag = clamp((horizontal - originHorizontal) / JOYSTICK_RANGE_PX, -1, 1);
-    const axis = Math.sign(drag) * Math.pow(Math.abs(drag), JOYSTICK_CURVE);
+    // Classic squares the stick, and the thumb has its own curve: together
+    // half a drag asked for a sixth of the turn and the rest arrived all at
+    // once (owner 2026-12-07, Retro and Classic Mix: "Too weak, then
+    // sudden"). Like tilt, the thumb now asks Classic for the share of the
+    // turn its own curve gives: half a drag is about 40%.
+    const turn = Math.sign(drag) * Math.pow(Math.abs(drag), JOYSTICK_CURVE);
+    const axis = isClassicHandling(resolvedHandlingRef.current) ? classicStickForTurn(turn) : turn;
     // The puck shows the thumb's travel, not the curved steer value.
     inputRef.current = { ...inputRef.current, steerAxis: axis };
     if (joystickPuckRef.current) joystickPuckRef.current.style.transform = `translateX(${Math.round(drag * 34)}px)`;

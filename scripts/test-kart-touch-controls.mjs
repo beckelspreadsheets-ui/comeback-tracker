@@ -191,6 +191,28 @@ try {
     check('Retro: a 30 degree tilt is full lock', full > 0.97, `stick ${full}`);
     const left = await hold(page, pose(-15, 35, -1));
     check('Retro: and the same to the left, the other way round', left < 0 && left ** 2 > 0.27 && left ** 2 < 0.42, `stick ${left}`);
+    // The thumb in Retro: half a drag (48 of 96 px) asks for about 40% of
+    // the turn (its own 1.3 curve), not the sixth that both curves gave.
+    await page.evaluate(() => document.querySelector('[data-testid="race-touch-tilt"]').click());
+    const halfDrag = await page.evaluate(async () => {
+      const zone = document.querySelector('[data-testid="race-touch-joystick"]');
+      const box = zone.getBoundingClientRect();
+      const y = box.top + box.height / 2;
+      const x0 = box.left + box.width / 2;
+      const at = (type, x) => zone.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, isPrimary: true, pointerId: 11, pointerType: 'touch' }));
+      at('pointerdown', x0);
+      const end = performance.now() + 900;
+      let x = x0;
+      while (performance.now() < end) {
+        x = Math.min(x0 + 48, x + 2);
+        at('pointermove', x);
+        await new Promise((resolve) => setTimeout(resolve, 16));
+      }
+      const steer = window.__comebackCityKartTelemetry.steer;
+      at('pointerup', x);
+      return steer;
+    });
+    check('Retro: half a thumb drag asks for about 40% of the turn', halfDrag ** 2 > 0.33 && halfDrag ** 2 < 0.48, `stick ${halfDrag}, turn ${(halfDrag ** 2).toFixed(2)}`);
     check('no page errors (Retro tilt)', pageErrors.length === 0, pageErrors.join(' | '));
     await context.close();
   }
