@@ -799,23 +799,22 @@
     }
   },
   {
-    "license": "Owner-generated via Higgsfield/Meshy pipeline (no likeness content \u2014 NO people/animals/penguins in every prompt)",
+    "license": "Project-owned: built from nothing by an in-repo Blender script (no AI lift, no imported meshes or images); no people/animals/penguins",
     "fallback": "kart body falls back to the Hero Kart body on load failure, then to the procedural kart (attachCharacter in the monolith)",
     "assetClass": "hero-kart",
     "status": "runtime-promoted-k5-kart",
-    "runtimeTransform": "weld -> simplify 0.5/0.01 -> resize 384 -> meshopt LAST (individual verbs; 384 chosen at the 2026-07-12 budget squeeze), THEN the 2026-08-02 dead-map strip (scripts/strip-dead-normal-maps.mjs --method filter). The strip deletes the 350.3 KiB PNG normal map and nothing else: the runtime mounts every authored kart through attachTripoKartBody, which builds a NEW MeshToonMaterial{gradientMap, map} and copies only `map` off the loaded material, so that texture was downloaded, decoded, uploaded and never sampled (same defect that took lifoladen 904 -> 353 KB). Geometry is re-encoded with the file's existing EXT_meshopt filter method: POSITION, TEXCOORD_0 and the index buffer come back BIT-IDENTICAL, node transforms unchanged, base-colour JPEG byte-identical, and NORMAL moves at most 0.452 deg / mean 0.001 deg from one octahedral filter round trip. Re-running the script is a no-op, so that drift cannot compound.",
+    "runtimeTransform": "scripts/blender/kart-revamp/pack-glb.mjs --seat=0.14 --join-rear: meshopt level high and nothing else (no weld, no simplify, no texture work; the blanket `optimize` verb is banned). Adds the seat_mount node and joins the two rear wheels into one mesh. The 2026-07/08 diet and dead-map strip described the Meshy lift this file replaced and no longer apply.",
     "filePath": "src/assets/game/models/karts/miami-cruiser.glb",
-    "source": "nano_banana_2 concept c065d336-0b93-4e45-83ef-07d7062df906 -> meshy image_to_3d lift 17907f8c-18b7-419d-9c26-0e6ecf4cf0ed, 2026-07-12",
-    "role": "K5 selectable player kart (KART_OPTIONS miamicruiser, Grips the neon); Meshy nose -X -> mount yaw +PI/2 (nose lab tmp/w4-kart-lab/nose-miami-cruiser-*.png)",
+    "source": "Rebuilt from scratch by script, 2026-12-07: scripts/blender/kart-revamp/build_miamicruiser.py (Blender 5.1, no AI lift), built and packed with `scripts/blender/kart-revamp/build.sh miamicruiser miami-cruiser-v2 --seat=0.14 --join-rear`. Replaces the 2026-07-12 Meshy lift.",
+    "role": "K5 selectable player kart (KART_OPTIONS miamicruiser, Grips the neon; Lifoladen starts in it): a low hot-pink boulevard cruiser with side pontoons and tail fins, chrome egg-crate grille and bumpers, split windscreen, white tuck-and-roll seat, whitewall tyres on chrome caps, aqua coves and flashes, a sunset badge on the hood and the seat back. Nose -X -> mount yaw +PI/2 (KART_NOSE_YAW.miamicruiser, unchanged); wheel nodes wheel_front_l / wheel_front_r / wheel_rear under hub nodes, seat_mount present.",
     "assetId": "karts.miamiCruiser",
-    "sourceHash": "sha256:fd31887733b1fb3602705c8c29aaeea34d65e6086135438d80b01be6ebdef65b",
-    "outputHash": "sha256:8078306e239bdd039015ee25d6fb31b5692b2a20466542637a264a7c44d46fdf",
-    "sizeBudget": "hero-kart class; 221.4 KiB shipped / 192.3 KiB gz (was 571.8 KiB / 542.3 KiB gz before the 2026-08-02 dead-map strip, -61.3% raw); 15232 tris vs 18000 target / 25000 hard; shipped sha256:8078306e239bdd039015ee25d6fb31b5692b2a20466542637a264a7c44d46fdf",
-    "proof": "tmp/w4-kart-lab/ (concept, turntables, generation-jobs.json) + the 2026-08-02 strip evidence in tmp/dead-normal-maps/: miami-cruiser-toon-before.png vs miami-cruiser-toon-after.png are the SAME four yaws rendered through the runtime material path (MeshToonMaterial{gradientMap, map}) and differ on 0.006-0.015% of pixels at max channel delta 17/255 \u2014 band-edge jitter from the normal re-encode, nothing else. before/miami-cruiser-turntable.png vs after/miami-cruiser-turntable.png is the same pair under kart-turntable's MeshStandardMaterial, which DOES sample normalMap, and there the tyre and bodywork crinkle visibly disappears \u2014 that is the point: the map carries real data the game's material path cannot reach. strip-report.json holds the per-body bytes. RE-VERIFIED 2026-08-02 (wave 8 fix round 1): `node scripts/strip-dead-normal-maps.mjs --dry-run` reports 'no dead texture slots' on all NINE bodies in src/assets/game/models/karts/, so the strip is complete fleet-wide and re-running it is a proven no-op that cannot compound the normal drift; every kart outputHash still equals the sha256 of the bytes on disk and scripts/audit-game-assets.mjs passes all nine against the hero-kart budget; and the meshopt round trip is safe to ship because src/game/race/render/gltfLoader.js:8 calls setMeshoptDecoder(MeshoptDecoder) and createGameGltfLoader is the ONLY place a GLTFLoader is constructed anywhere in src/ (KNOWN TRAP 8 \u2014 a meshopt GLB renders NOTHING, silently and with no console error, without that decoder).",
+    "outputHash": "sha256:f5ccfa70eac35d2438a952d1b8076f1e98090c518b4313b38dcad889eb3dee9e",
+    "sizeBudget": "hero-kart class; 465 KiB shipped; 23012 tris vs 25000 hard; one 1024 colour JPEG plus two 256 maps; _PAINT_PROTECT vertex attribute written by the build (only the pink hull, pontoons and fins take a racer wash or a bought paint; aqua, the sunset badges, glass and lamps are protected; 7.6% of vertices); 4 draw calls (body, two front wheels, joined rear); shipped sha256:f5ccfa70eac35d2438a952d1b8076f1e98090c518b4313b38dcad889eb3dee9e",
+    "proof": "scripts/blender/kart-revamp/renders/miamicruiser/ (studio compare strips against the Hero Kart and the old body, desktop game captures on the setup screen and in a race, stock and under a bought paint)",
     "promotion": {
-      "approval": "Owner 2026-07-12: 'I love the carts' (concepts) + corrected pick 'i meant the ice racer and miami cruser'",
+      "approval": "Kart: owner 2026-07-12 ('I love the carts'). Rebuilt body: owner picked 'Both' from the before/after pictures on 2026-12-07",
       "promotedAt": "2026-07-12",
-      "labEvidence": "kart-lab.html + tmp/w4-kart-lab/turn-miami-cruiser-*.png"
+      "labEvidence": "scripts/blender/kart-revamp/renders/miamicruiser/; desktop Chromium only, not run on a device"
     }
   },
   {

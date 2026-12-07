@@ -65,7 +65,7 @@ import charLifoladenUrl from '../assets/game/select/char-lifoladen.webp';
 import kartHeroUrl from '../assets/game/select/kart-hero.png';
 import kartIcesledUrl from '../assets/game/select/kart-icesled.png';
 import kartIceracerUrl from '../assets/game/select/kart-iceracer.png';
-import kartMiamicruiserUrl from '../assets/game/select/kart-miamicruiser.png';
+import kartMiamicruiserUrl from '../assets/game/select/kart-miamicruiser.webp';
 import kartIceblockUrl from '../assets/game/select/kart-iceblock.png';
 import kartBtckartUrl from '../assets/game/select/kart-btckart.png';
 // The five wave-8 bodies. They were added to KART_OPTIONS without portraits,
