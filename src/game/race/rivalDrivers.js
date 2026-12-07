@@ -65,11 +65,13 @@ export const RIVAL_TRAITS = {
   // Slow starter who comes on late (his arc): good through the corners, and
   // the one who cracks when you sit on his bumper.
   'Gold Rush': { aim: 0.16, bias: -0.04, defend: 0.4, depth: 1.1, errors: 1, form: 1.2, nerve: 1.5, passAt: 26, setup: 0.25 },
-  'Red Line': { aim: 0.18, bias: 0.025, defend: 0.6, depth: 1.05, errors: 1.4, form: 1.3, nerve: 0.9, passAt: 22, setup: 0.15 },
-  'Silver Arrow': { aim: 0.1, bias: 0, defend: 0.45, depth: 1, errors: 0.3, form: 0.3, nerve: 0.3, passAt: 32, setup: 0.32 },
 };
+// A seat with no entry (the reserve seats, a new character) drives like the
+// metronome until someone writes them a personality.
 const DEFAULT_TRAITS = RIVAL_TRAITS['Green Line'];
 
+// Tuning the tests and probes reach for. The rest of the feel is the plain
+// constants below (they minify to bare numbers; the kart bundle is tight).
 export const DRIVER_FEEL = {
   // Half-width of the per-race form, before the trait: up to about three
   // seconds a race either way. Zero-sum across the field, so the class pace
@@ -87,45 +89,46 @@ export const DRIVER_FEEL = {
   deepLift: 0.2,
   wideLift: 0.14,
   bobbleLift: 0.1,
-  deepLane: 0.45,
-  wideLane: 0.55,
-  mistakeCalm: 5, // seconds before the same driver can make another
-  // The player has to sit this close, in line, for this long to rattle one.
-  pressureUnits: 16,
-  pressureLane: 0.35,
-  pressureSeconds: 1.2,
-  bobbleChance: 0.22,
-  // Lanes a second the extra line offset (pass, defend) may move: a lane
-  // change, not a twitch.
-  offsetRate: 1.3,
-  passClearUnits: 10, // sideways room wanted beside the kart being passed
-  passLaneUnits: 9, // "in my way" = this close sideways
-  defendMinUnits: 8, // closer than this the player is alongside: leave room
-  defendMaxUnits: 24,
   defendMaxLane: 0.22, // never the whole road: under a kart's width
-  lineLimit: 0.82, // drivers keep off the wall the sim clamps at
-  homeWidth: 0.9, // home lanes are dealt across this much of the road
-  // Slipstream, the player's numbers: the cone, the charge, the boost.
-  draftMinUnits: 8,
-  draftMaxUnits: 70,
-  draftHalfWidthUnits: 7,
-  draftMinSpeed: 150,
   draftChargeSeconds: 1.25,
-  draftBoostSeconds: 0.8,
   draftCooldown: 5,
-  // Items. A held item waits for a reason; a reason has to hold for the
-  // driver's reaction time before they act on it.
-  attackMinUnits: 12,
-  attackMaxUnits: 80,
-  attackLane: 0.28,
-  coverMinUnits: 20,
-  coverMaxUnits: 90,
-  coverLane: 0.3,
   holdSeconds: 12, // then a driver who is not leading just uses it
-  boostHoldSeconds: 7,
-  boostChaseUnits: 90,
-  boostFleeUnits: 30,
 };
+
+const DEEP_LANE = 0.45;
+const WIDE_LANE = 0.55;
+const MISTAKE_CALM = 5; // seconds before the same driver can make another
+// The player has to sit this close, in line, for this long to rattle one.
+const PRESSURE_UNITS = 16;
+const PRESSURE_LANE = 0.35;
+const PRESSURE_SECONDS = 1.2;
+const BOBBLE_CHANCE = 0.22;
+// Lanes a second the extra line offset (pass, defend) may move: a lane
+// change, not a twitch.
+const OFFSET_RATE = 1.3;
+const PASS_CLEAR_UNITS = 10; // sideways room wanted beside the kart being passed
+const PASS_LANE_UNITS = 9; // "in my way" = this close sideways
+const DEFEND_MIN_UNITS = 8; // closer than this the player is alongside: leave room
+const DEFEND_MAX_UNITS = 24;
+const LINE_LIMIT = 0.82; // drivers keep off the wall the sim clamps at
+const HOME_WIDTH = 0.9; // home lanes are dealt across this much of the road
+// Slipstream, the player's numbers: the cone, the charge, the boost.
+const DRAFT_MIN_UNITS = 8;
+const DRAFT_MAX_UNITS = 70;
+const DRAFT_HALF_WIDTH_UNITS = 7;
+const DRAFT_MIN_SPEED = 150;
+const DRAFT_BOOST_SECONDS = 0.8;
+// Items. A held item waits for a reason; a reason has to hold for the
+// driver's reaction time before they act on it.
+const ATTACK_MIN_UNITS = 12;
+const ATTACK_MAX_UNITS = 80;
+const ATTACK_LANE = 0.28;
+const COVER_MIN_UNITS = 20;
+const COVER_MAX_UNITS = 90;
+const COVER_LANE = 0.3;
+const BOOST_HOLD_SECONDS = 7;
+const BOOST_CHASE_UNITS = 90;
+const BOOST_FLEE_UNITS = 30;
 
 const smooth = (value) => value * value * (3 - 2 * value);
 
@@ -196,7 +199,6 @@ export const createRivalDrivers = (names, seed) => {
     aimTimer: 0,
     boost: -1, // seconds a cocoa has been held; -1 = none
     calm: 0,
-    corner: -1,
     cover: null,
     draft: 0,
     draftCool: 0,
@@ -204,7 +206,7 @@ export const createRivalDrivers = (names, seed) => {
     // Zero-sum across the field: somebody's good day is somebody's bad one.
     form: raw[index] - mean,
     index,
-    home: count > 1 ? (order.indexOf(index) / (count - 1) - 0.5) * DRIVER_FEEL.homeWidth : 0,
+    home: count > 1 ? (order.indexOf(index) / (count - 1) - 0.5) * HOME_WIDTH : 0,
     item: -1, // seconds a bone/snowball has been held; -1 = none
     mistake: null,
     mistakes: 0,
@@ -275,8 +277,7 @@ export const driveRival = (rival, index, field, ctx, kappaAhead) => {
         // Too late on the brakes runs deep at once; too greedy on the power
         // washes wide from the middle of the corner.
         driver.mistake = {
-          kind: deep ? 'deep' : 'wide',
-          lane: -zone.sign * (deep ? DRIVER_FEEL.deepLane : DRIVER_FEEL.wideLane),
+          lane: -zone.sign * (deep ? DEEP_LANE : WIDE_LANE),
           length: deep ? 1.3 : 1.2,
           lift: deep ? DRIVER_FEEL.deepLift : DRIVER_FEEL.wideLift,
           time: 0,
@@ -289,19 +290,18 @@ export const driveRival = (rival, index, field, ctx, kappaAhead) => {
   const playerBehind = (total - player.total) * trackLength;
   const pressed =
     playerBehind > 0 &&
-    playerBehind < DRIVER_FEEL.pressureUnits &&
-    Math.abs(player.lane - rival.lane) < DRIVER_FEEL.pressureLane;
+    playerBehind < PRESSURE_UNITS &&
+    Math.abs(player.lane - rival.lane) < PRESSURE_LANE;
   driver.pressure = pressed ? driver.pressure + dt : 0;
-  if (driver.pressure >= DRIVER_FEEL.pressureSeconds) {
+  if (driver.pressure >= PRESSURE_SECONDS) {
     driver.pressure = 0;
     driver.rolls += 1;
     if (
       !driver.mistake &&
       driver.calm <= 0 &&
-      hash01(driver.seed, index, driver.rolls, 9) < DRIVER_FEEL.bobbleChance * traits.nerve * classErrors
+      hash01(driver.seed, index, driver.rolls, 9) < BOBBLE_CHANCE * traits.nerve * classErrors
     ) {
       driver.mistake = {
-        kind: 'bobble',
         lane: (hash01(driver.seed, index, driver.rolls, 13) < 0.5 ? -1 : 1) * 0.1,
         length: 0.55,
         lift: DRIVER_FEEL.bobbleLift,
@@ -324,7 +324,7 @@ export const driveRival = (rival, index, field, ctx, kappaAhead) => {
       mistakeLane = mistake.lane * envelope;
       if (mistake.time >= mistake.length) {
         driver.mistake = null;
-        driver.calm = DRIVER_FEEL.mistakeCalm;
+        driver.calm = MISTAKE_CALM;
       }
     }
   }
@@ -350,9 +350,9 @@ export const driveRival = (rival, index, field, ctx, kappaAhead) => {
   const look = (other, otherTotal) => {
     const gap = (otherTotal - total) * trackLength;
     if (
-      gap > DRIVER_FEEL.draftMinUnits &&
-      gap < DRIVER_FEEL.draftMaxUnits &&
-      Math.abs(other.lane - rival.lane) * laneScale < DRIVER_FEEL.draftHalfWidthUnits
+      gap > DRAFT_MIN_UNITS &&
+      gap < DRAFT_MAX_UNITS &&
+      Math.abs(other.lane - rival.lane) * laneScale < DRAFT_HALF_WIDTH_UNITS
     ) {
       inDraft = true;
     }
@@ -367,7 +367,7 @@ export const driveRival = (rival, index, field, ctx, kappaAhead) => {
       // while it is beside them, or the driver would duck back in behind it
       // the moment the move opened a gap, and weave.
       Math.abs(other.lane - rival.lane) * laneScale <
-        DRIVER_FEEL.passLaneUnits + (driver.passSide ? DRIVER_FEEL.passClearUnits : 0) &&
+        PASS_LANE_UNITS + (driver.passSide ? PASS_CLEAR_UNITS : 0) &&
       rival.speed > other.speed - 6
     ) {
       blocker = other;
@@ -388,9 +388,9 @@ export const driveRival = (rival, index, field, ctx, kappaAhead) => {
     driver.passHold = 0.8;
     want =
       clamp(
-        blocker.lane + (driver.passSide * DRIVER_FEEL.passClearUnits) / laneScale,
-        -DRIVER_FEEL.lineLimit,
-        DRIVER_FEEL.lineLimit
+        blocker.lane + (driver.passSide * PASS_CLEAR_UNITS) / laneScale,
+        -LINE_LIMIT,
+        LINE_LIMIT
       ) - baseLane;
   } else {
     driver.passHold = Math.max(0, driver.passHold - dt);
@@ -402,8 +402,8 @@ export const driveRival = (rival, index, field, ctx, kappaAhead) => {
     // other way and the door is open.
     if (
       traits.defend &&
-      playerBehind > DRIVER_FEEL.defendMinUnits &&
-      playerBehind < DRIVER_FEEL.defendMaxUnits &&
+      playerBehind > DEFEND_MIN_UNITS &&
+      playerBehind < DEFEND_MAX_UNITS &&
       player.speed - rival.speed < 30 &&
       !player.airborne
     ) {
@@ -411,7 +411,7 @@ export const driveRival = (rival, index, field, ctx, kappaAhead) => {
         driver.cover = clamp((player.lane - baseLane) * traits.defend * 0.6, -DRIVER_FEEL.defendMaxLane, DRIVER_FEEL.defendMaxLane);
       }
       want = driver.cover || 0;
-    } else if (playerBehind < 0 || playerBehind > DRIVER_FEEL.defendMaxUnits * 2) {
+    } else if (playerBehind < 0 || playerBehind > DEFEND_MAX_UNITS * 2) {
       driver.cover = null; // the encounter is over; the next one gets its own move
     }
   }
@@ -420,15 +420,15 @@ export const driveRival = (rival, index, field, ctx, kappaAhead) => {
   // pass above takes over. A cooldown keeps a queue from chaining tows.
   driver.draftCool = Math.max(0, driver.draftCool - dt);
   driver.draft =
-    inDraft && rival.speed > DRIVER_FEEL.draftMinSpeed ? driver.draft + dt : Math.max(0, driver.draft - dt * 2.5);
+    inDraft && rival.speed > DRAFT_MIN_SPEED ? driver.draft + dt : Math.max(0, driver.draft - dt * 2.5);
   let tow = 0;
   if (driver.draft >= DRIVER_FEEL.draftChargeSeconds && driver.draftCool <= 0) {
     driver.draft = 0;
     driver.draftCool = DRIVER_FEEL.draftCooldown;
     driver.tows += 1;
-    tow = DRIVER_FEEL.draftBoostSeconds;
+    tow = DRAFT_BOOST_SECONDS;
   }
-  const step = DRIVER_FEEL.offsetRate * dt;
+  const step = OFFSET_RATE * dt;
   driver.offset += clamp(want - driver.offset, -step, step);
 
   return {
@@ -492,7 +492,7 @@ export const rivalItemIntent = (rival, index, field, ctx, granted, profile) => {
       cornerWeightAt(profile, rival.progress) < 0.4 && cornerWeightAt(profile, rival.progress + 70 / trackLength) < 0.4;
     if (
       straight &&
-      (ahead < DRIVER_FEEL.boostChaseUnits || behind < DRIVER_FEEL.boostFleeUnits || driver.boost > DRIVER_FEEL.boostHoldSeconds)
+      (ahead < BOOST_CHASE_UNITS || behind < BOOST_FLEE_UNITS || driver.boost > BOOST_HOLD_SECONDS)
     ) {
       driver.boost = -1;
       return { boost: true };
@@ -502,14 +502,14 @@ export const rivalItemIntent = (rival, index, field, ctx, granted, profile) => {
   if (driver.item >= 0) {
     driver.item += dt;
     const attack =
-      ahead > DRIVER_FEEL.attackMinUnits &&
-      ahead < DRIVER_FEEL.attackMaxUnits &&
-      Math.abs(aheadLane - rival.lane) < DRIVER_FEEL.attackLane;
+      ahead > ATTACK_MIN_UNITS &&
+      ahead < ATTACK_MAX_UNITS &&
+      Math.abs(aheadLane - rival.lane) < ATTACK_LANE;
     const cover =
       !attack &&
-      behind > DRIVER_FEEL.coverMinUnits &&
-      behind < DRIVER_FEEL.coverMaxUnits &&
-      Math.abs(behindLane - rival.lane) < DRIVER_FEEL.coverLane;
+      behind > COVER_MIN_UNITS &&
+      behind < COVER_MAX_UNITS &&
+      Math.abs(behindLane - rival.lane) < COVER_LANE;
     driver.aimTimer = attack || cover ? driver.aimTimer + dt : 0;
     const uses = Math.floor(total * 8);
     const reaction = 0.3 + 0.5 * hash01(driver.seed, index, uses, 17);

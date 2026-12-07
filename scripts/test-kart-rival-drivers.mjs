@@ -33,7 +33,10 @@ const ovalCurvature = (progress) => {
 
 // ---- Every seat has a driver, and every driver is a different one ----------
 NAMES.forEach((name) => assert.ok(RIVAL_TRAITS[name], `${name} has traits`));
-Object.keys(RIVAL_PERSONALITIES).forEach((name) => assert.ok(RIVAL_TRAITS[name], `${name} (reserve seat) has traits`));
+// Seats with no entry of their own (the two reserve seats, any new character)
+// still get a driver: the metronome's.
+assert.deepEqual(createRivalDrivers(['Red Line', 'Somebody New'], 1).map((driver) => driver.traits), [RIVAL_TRAITS['Green Line'], RIVAL_TRAITS['Green Line']]);
+assert.ok(Object.keys(RIVAL_TRAITS).every((name) => RIVAL_PERSONALITIES[name]), 'every driver belongs to a seat');
 assert.equal(new Set(NAMES.map((name) => JSON.stringify(RIVAL_TRAITS[name]))).size, NAMES.length, 'no two drivers alike');
 assert.ok(RIVAL_TRAITS['Blue Speed'].bias > 0 && RIVAL_TRAITS['Purple Lab'].bias < 0, 'a straight-line driver and a cornerer');
 Object.values(RIVAL_TRAITS).forEach((traits) => assert.ok(traits.aim >= 0.1, 'nobody throws with perfect aim'));
