@@ -75,7 +75,9 @@ const runRace = async (browser, track, runIndex) => {
   const extraQuery = process.env.DIFFICULTY_PROBE_QUERY ? `&${process.env.DIFFICULTY_PROBE_QUERY}` : '';
   await page.goto(`${baseUrl}/?track=${track}&playableAutoplay=1${extraQuery}`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__comebackCityKartTelemetry?.renderer === 'three-kart', null, {
-    timeout: 60000,
+    // Several probes side by side on a loaded machine can take minutes to
+    // compile the scene; the race itself is dt-driven and does not care.
+    timeout: Number(process.env.DIFFICULTY_PROBE_LOAD_TIMEOUT_MS || 60000),
   });
 
   // Sample in the PAGE on rAF, not by polling from node: a node-side poll
@@ -89,6 +91,7 @@ const runRace = async (browser, track, runIndex) => {
         window.__difficultySamples.push({
           lane: t.lane ?? null,
           lap: t.lap,
+          order: (t.rivalPositions || []).map((entry) => entry.name).join('>'),
           position: t.position,
           raceTime: t.raceTime,
           speed: t.speed,
@@ -115,6 +118,7 @@ const runRace = async (browser, track, runIndex) => {
       laps: t.laps,
       position: t.position,
       raceTime: t.raceTime,
+      rivalMistakes: t.rivalMistakes ?? null,
       rivalPositions: t.rivalPositions || [],
       rescues: t.rescues ?? 0,
       samples: window.__difficultySamples || [],
@@ -145,6 +149,15 @@ const runRace = async (browser, track, runIndex) => {
   let leadChanges = 0;
   let previousRaceTime = samples[0]?.raceTime ?? 0;
   let previousPosition = samples[0]?.position ?? 4;
+  // The rivals' own race, which the player's position cannot show: how often
+  // the order among the RIVALS changed, and how often the race leader (anyone)
+  // did. Read every half second of race time, so two karts side by side
+  // trading a nose back and forth count once, not once a frame.
+  let fieldChanges = 0;
+  let leaderChanges = 0;
+  let orderReadAt = -Infinity;
+  let previousField = null;
+  let previousLeader = null;
   samples.forEach((sample) => {
     const step = Math.max(0, Math.min(0.2, (sample.raceTime ?? 0) - previousRaceTime));
     previousRaceTime = sample.raceTime ?? previousRaceTime;
@@ -157,6 +170,15 @@ const runRace = async (browser, track, runIndex) => {
     // and never sees it again was never racing anyone, whatever the finishing
     // margin says.
     if (sample.position === 1) leadTime += step;
+    if (sample.order && (sample.raceTime ?? 0) - orderReadAt >= 0.5) {
+      orderReadAt = sample.raceTime ?? 0;
+      const names = sample.order.split('>');
+      const fieldOrder = names.filter((name) => name !== 'player').join('>');
+      if (previousField !== null && fieldOrder !== previousField) fieldChanges += 1;
+      if (previousLeader !== null && names[0] !== previousLeader) leaderChanges += 1;
+      previousField = fieldOrder;
+      previousLeader = names[0];
+    }
     if (sample.position !== previousPosition) {
       if (sample.position === 1 || previousPosition === 1) leadChanges += 1;
       previousPosition = sample.position;
@@ -170,11 +192,14 @@ const runRace = async (browser, track, runIndex) => {
     // flat line and there is no braking decision anywhere on the lap.
     slowFastRatio: cruiseCeiling > 0 ? percentile(0.1) / cruiseCeiling : 0,
     flatOutShare: totalTime > 0 ? flatOutTime / totalTime : 0,
+    fieldChanges,
     leadChanges,
+    leaderChanges,
     leadShare: totalTime > 0 ? leadTime / totalTime : 0,
     offRoadShare: totalTime > 0 ? offRoadTime / totalTime : 0,
     position: result.position,
     raceTime: result.raceTime,
+    rivalMistakes: result.rivalMistakes,
     rivalPositions: result.rivalPositions,
     rescues: result.rescues,
     run: runIndex,
@@ -226,6 +251,15 @@ const run = async () => {
         `  lead changes          ${forTrack.map((result) => result.leadChanges).join(' / ')}   (0 = a procession)`
       );
       lines.push(
+        `  rival order changes   ${forTrack.map((result) => result.fieldChanges).join(' / ')}   (among the rivals only, read every 0.5 s)`
+      );
+      lines.push(
+        `  race leader changes   ${forTrack.map((result) => result.leaderChanges).join(' / ')}   (anyone taking P1 from anyone)`
+      );
+      lines.push(
+        `  rival mistakes        ${forTrack.map((result) => result.rivalMistakes ?? 'n/a').join(' / ')}   (wide exits, missed apexes, bobbles: the whole field, whole race)`
+      );
+      lines.push(
         `  order at the flag     ${forTrack
           .map((result) => (result.rivalPositions || []).map((entry) => entry.name).join(' > '))
           .join('   |   ')}`
@@ -257,11 +291,13 @@ const run = async () => {
     }
 
     await writeFile(
-      path.join(outputDir, 'kart-difficulty-report.json'),
+      path.join(outputDir, process.env.DIFFICULTY_PROBE_OUT || 'kart-difficulty-report.json'),
       `${JSON.stringify({ capturedAt: new Date().toISOString(), results }, null, 2)}\n`
     );
     process.stdout.write(`${lines.join('\n')}\n`);
-    process.stdout.write(`full report: tmp/kart-difficulty/kart-difficulty-report.json\n`);
+    process.stdout.write(
+      `full report: tmp/kart-difficulty/${process.env.DIFFICULTY_PROBE_OUT || 'kart-difficulty-report.json'}\n`
+    );
     // Averages, because a single number is what gets quoted later.
     process.stdout.write(
       `overall: flat-out ${(mean(results.map((r) => r.flatOutShare)) * 100).toFixed(0)}%, wins ${
