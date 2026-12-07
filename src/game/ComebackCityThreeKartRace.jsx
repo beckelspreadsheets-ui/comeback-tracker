@@ -208,6 +208,7 @@ import { buildBarrierKit } from './race/render/barrierKit.js';
 import { perfToggleAvailable, readPerfProbePref, setPerfProbe } from './race/perfToggle.js';
 import { DEBUG_HOOKS, PERF_READOUT } from './race/storeBuild.js';
 import { smoothTiltAxis, tiltAxis, tiltRoll, tiltSide } from './race/tiltSteer.js';
+import { createFlickDetector } from './race/touchFlick.js';
 import { hapticForCue, hapticImpact } from './race/haptics.js';
 import { createRaceJuice } from './race/juice.js';
 import {
@@ -14582,13 +14583,10 @@ export const ComebackCityThreeKartRace = ({
   // longer drag and the first part of the drag steers more gently.
   const JOYSTICK_RANGE_PX = 96;
   const JOYSTICK_CURVE = 1.3;
-  // Horizontal thumb speed that reads as a deliberate flick, and the smallest
-  // single move that counts. At the old 0.55 px/ms an ordinary quick steer
-  // (10 px in one 16 ms pointer step) already engaged a drift that then held
-  // until the thumb lifted, so new players drifted by accident. The firm
-  // values are now the default (owner 2026-11-12: "Stop accidental drifts").
-  const FLICK_SPEED_PX_MS = 0.9;
-  const FLICK_MIN_STEP_PX = 12;
+  // What counts as a deliberate flick (and why a quick steer does not) lives
+  // in race/touchFlick.js.
+  const flickDetectorRef = useRef(null);
+  if (!flickDetectorRef.current) flickDetectorRef.current = createFlickDetector();
   const TAP_MAX_MS = 220;
   const TAP_MAX_PX = 12;
   const joystickDown = (event) => {
@@ -14599,6 +14597,7 @@ export const ComebackCityThreeKartRace = ({
       active: true, flicked: false, lastT: now, lastX: event.clientX, lastY: event.clientY, maxDist: 0,
       originX: event.clientX, originY: event.clientY, pointerId: event.pointerId, startT: now,
     };
+    flickDetectorRef.current.reset(now, softLandscapeRef.current ? event.clientY : event.clientX);
     const indicator = steerIndicatorRef.current;
     if (indicator) {
       const zone = event.currentTarget.getBoundingClientRect();
@@ -14616,15 +14615,13 @@ export const ComebackCityThreeKartRace = ({
     // horizontal is the viewport's Y axis.
     const soft = softLandscapeRef.current;
     const horizontal = soft ? event.clientY : event.clientX;
-    const lastHorizontal = soft ? stick.lastY : stick.lastX;
     const originHorizontal = soft ? stick.originY : stick.originX;
-    const stepX = horizontal - lastHorizontal;
-    const stepMs = Math.max(1, now - stick.lastT);
     stick.lastX = event.clientX;
     stick.lastY = event.clientY;
     stick.lastT = now;
     stick.maxDist = Math.max(stick.maxDist, Math.hypot(event.clientX - stick.originX, event.clientY - stick.originY));
-    if (!stick.flicked && Math.abs(stepX) >= FLICK_MIN_STEP_PX && Math.abs(stepX) / stepMs >= FLICK_SPEED_PX_MS) {
+    const flick = flickDetectorRef.current.push(now, horizontal);
+    if (!stick.flicked && flick) {
       stick.flicked = true;
       setTouchDrift('flick', true);
       steerIndicatorRef.current?.classList.add('three-kart-race__steer-indicator--drifting');
