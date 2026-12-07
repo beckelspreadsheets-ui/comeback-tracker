@@ -82,7 +82,11 @@ const OUT_DIR = resolve(ROOT, 'tmp/track-preview');
 // racing laps 46.13 / 45.63 s on the 11,087-unit 3D lap -> 241.6 u/s (139.3 s
 // race, ~59 fps); two later races on the final 11,098-unit lap ran 139.2 s and
 // 140.9 s (load 16-38, wall/game ~1). Softer than the three-race numbers above.
-const MEAN_SPEED = { 'comeback-city': 247.2, 'penguin-village': 236.7, 'satoshi-summit': 241.6 };
+// Halving Canyon (preview track) measured 2026-12-07: ONE autoplay race by the
+// difficulty probe (Assisted, cc=100, dev server, load ~17), 136.4 s over three
+// 11,076-unit laps -> 243.6 u/s. That includes the standing start, so it reads
+// a little low; softer than every number above.
+const MEAN_SPEED = { 'comeback-city': 247.2, 'penguin-village': 236.7, 'satoshi-summit': 241.6, 'halving-canyon': 243.6 };
 
 // The tool must be CHECKABLE, not merely plausible — but the thing worth
 // checking is the SOLVER, not the track.

@@ -3,6 +3,7 @@
 // by track key inside the runtime so these defs stay node-importable for
 // the QA gates.
 import { COMEBACK_CITY_TRACK } from './comebackCity.js';
+import { HALVING_CANYON_TRACK } from './halvingCanyon.js';
 import { PENGUIN_VILLAGE_TRACK } from './penguinVillage.js';
 import { SATOSHI_SUMMIT_TRACK } from './satoshiSummit.js';
 import { assertValidTrackVisuals } from './trackVisualSchema.js';
@@ -15,8 +16,9 @@ export const KART_TRACKS = [COMEBACK_CITY_TRACK, PENGUIN_VILLAGE_TRACK, SATOSHI_
 // Built and raceable, but hidden until the owner approves them: the setup
 // screen lists these only behind ?previewTracks=1 (persisted as localStorage
 // cc-kart-preview-tracks = '1'), and the cup never includes them. A direct
-// ?track=<key> QA entry still resolves them. Empty until the next new track.
-export const PREVIEW_TRACKS = [];
+// ?track=<key> QA entry still resolves them. Halving Canyon (fourth track)
+// waits here for the owner's word, the way Satoshi Summit did.
+export const PREVIEW_TRACKS = [HALVING_CANYON_TRACK];
 
 // Every track the runtime can build — what the QA gates iterate.
 export const ALL_TRACKS = [...KART_TRACKS, ...PREVIEW_TRACKS];
