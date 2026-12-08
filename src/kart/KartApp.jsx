@@ -115,7 +115,11 @@ const CTA =
 const MENU_BACKDROPS = {
   'comeback-city': backdropComebackCityUrl,
   'penguin-village': backdropPenguinVillageUrl,
+  // No art of its own: the stage's stand-in (KartModelStage) — the village's
+  // ice range hue-turned to red rock — so the page and the stage agree.
+  'halving-canyon': backdropPenguinVillageUrl,
 };
+const MENU_BACKDROP_FILTERS = { 'halving-canyon': 'sepia(0.85) saturate(2.4) hue-rotate(-18deg) brightness(1.25)' };
 
 // The lit plate behind every menu screen. The art is deliberately quiet in the
 // centre and detailed at the edges, so the scrim can stay light enough to read
@@ -129,6 +133,7 @@ const MenuBackdrop = ({ trackKey }) => (
       aria-hidden="true"
       className="h-full w-full scale-105 object-cover transition-opacity duration-700"
       data-testid="menu-backdrop"
+      style={{ filter: MENU_BACKDROP_FILTERS[trackKey] }}
     />
     <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(8,11,26,0.88)_0%,rgba(8,11,26,0.7)_42%,rgba(8,11,26,0.94)_100%)]" />
   </div>
