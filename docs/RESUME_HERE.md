@@ -52,10 +52,25 @@ Hidden like Satoshi Summit was: in `PREVIEW_TRACKS`
 - To put it in the cup: move it from `PREVIEW_TRACKS` to `KART_TRACKS`, then
   the picker grid (`length % 3`), the soak and playable-proof track lists,
   the store text ("three big tracks") and the store shots all need a look.
+- Art polish pass (2026-12-08, after the owner saw the first pictures): all in
+  the `canyon` branches of `summitDressing.js`, still no images. Shaft 21 is
+  a closed timbered tunnel through a ridge (unlit lining painted in
+  lamp-light, one multiply sheet dims the road and leaves a pool per
+  lantern); Gulch Trestle has timber bents, a truss up the launch, a sign
+  arch and lantern posts down the landing; the seam's spires are dark
+  boulders with gold crystal tips; the Horseshoe shows THE HALVINGS, four
+  coins on hoodoos just inside the road, each smaller than the last (the
+  tower at its centre is square to the camera all the way round, so it can
+  never be in frame); Pickaxe Hairpin has a giant pickaxe and the LIQUIDITY
+  POOL water tower; the rattlesnake has fences, barrels, claim signs and
+  mid-ground mesas. Rock carries a painted strata strip; the belt drops its
+  shards (orange pyramids) on this track. Every timber beam is one merged
+  mesh and every sign one mesh on one atlas: scene draw calls 341 -> 347.
+  The menu page reuses the village backdrop through a sepia filter.
 - Owed: its own music bed (it plays Comeback City's; prompt in
-  `scripts/elevenlabs-plans/beds.json`), menu art (the stage borrows Penguin
-  Village's plate hue-turned, the menu page falls back to the city), and a
-  phone run. JS gzip is 556 of 560 KiB with it in.
+  `scripts/elevenlabs-plans/beds.json`), menu art of its own (stage and menu
+  page both borrow Penguin Village's plate through a CSS filter), and a
+  phone run. JS gzip is 559 KiB with it in (this branch alone).
 
 ## 2026-12-07 — touch controls: tilt, flick, a browser gate (read first)
 
