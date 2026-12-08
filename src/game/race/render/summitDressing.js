@@ -60,9 +60,10 @@ const put = (parent, geometry, material, x = 0, y = 0, z = 0) => {
   return mesh;
 };
 // A grid of `columns` vertices per row, rows in order, as one indexed mesh.
-const gridMesh = (positions, columns, material, colors) => {
+const gridMesh = (positions, columns, material, colors, uvs) => {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (uvs) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   if (colors) geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   const rows = positions.length / 3 / columns;
   const index = [];
@@ -240,6 +241,41 @@ const lodgeWindows = () =>
     }
   });
 
+// Halving Canyon's rock: bedding planes as a tiling strip that multiplies the
+// rock colour (cylinder v runs up the wall, so the bands lie level). `shaft`
+// is Shaft 21's lining instead: the same strata dimmed to lamp-light, roof
+// planks over the top half, and one lantern's pool per repeat.
+const tile = (texture) => {
+  texture.wrapS = THREE.RepeatWrapping;
+  return texture;
+};
+const strata = (shaft) =>
+  tile(
+    paint(256, 256, (ctx) => {
+      for (let y = 0, i = shaft ? 40 : 0; y < 256; i += 1) {
+        const h = 4 + hash01(i * 3.1) * 15;
+        ctx.fillStyle = ['#fff', '#ecd2bd', '#c39a82', '#fff1dc', '#96604c', '#e0b89c'][Math.floor(hash01(i * 7.3) * 6)];
+        ctx.fillRect(0, y, 256, h);
+        ctx.fillStyle = 'rgba(60,20,10,.4)';
+        ctx.fillRect(0, y, 256, 1.5);
+        y += h;
+      }
+      if (!shaft) return;
+      ctx.fillStyle = '#6a4630';
+      ctx.fillRect(0, 0, 256, 118);
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = '#4a3a36';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let x = 0; x < 256; x += 32) ctx.fillRect(x, 0, 3, 118);
+      ctx.globalCompositeOperation = 'lighter';
+      const pool = ctx.createRadialGradient(128, 122, 4, 128, 122, 128);
+      pool.addColorStop(0, '#b8702c');
+      pool.addColorStop(1, '#000');
+      ctx.fillStyle = pool;
+      ctx.fillRect(0, 0, 256, 256);
+    })
+  );
+
 // Spin a mesh about its own Y axis on the shared ambient clock (zero CPU per
 // frame; reducedMotion freezes the clock, so it freezes this too).
 const spinOnAmbientClock = (material) => {
@@ -311,7 +347,7 @@ const CANYON = {
   house: ['THE DIP SALOON', '#7a4630', '#5e2f22', '#b9482c'],
   pad: ['#8c3f28', 104, 420],
   rock: ['#b4522e', '#8a3924', '#e3a26c'],
-  seam: [['#e9a368', '#5a2416', '#2a0f0a'], [1, 0.72, 0.2], ['#c98a2e', '#6a3606']],
+  seam: [['#e9a368', '#5a2416', '#2a0f0a'], [1, 0.72, 0.2], ['#ffc83e', '#ff8a12']],
   shed: [0.803, 0.86, 'SHAFT 21', '#3a2218', '#b4522e', '#5e2f22', '#7a3a26', '#6b4630', '#ffb04a', '#ffd34f'],
   site: [0.325, 0.452],
   steel: ['#4a3026', '#2a1408'],
@@ -389,6 +425,46 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
   const excluded = (x, z) => exclusions.some((zone) => (x - zone.x) ** 2 + (z - zone.z) ** 2 < zone.r * zone.r);
   const band = trackDef.elevation?.bridgeBand || null;
   const crestProgress = band ? (band.from + band.to) / 2 : null;
+
+  // ---- Halving Canyon's mine dressing collects into a handful of merged or
+  // instanced meshes (built at the foot of this function): every timber beam
+  // on the lap is ONE mesh, every sign board one mesh on one atlas.
+  const rockMap = canyon ? strata() : null;
+  const timber = [];
+  const iron = [];
+  const lamps = [];
+  const boards = [];
+  const rockBits = [];
+  const carts = [];
+  const crates = [];
+  const barrels = [];
+  // `out` units to lane-sign side of the centreline, `y` over the road.
+  const at = (progress, out = 0, y = 0) => {
+    const { center, normal } = frameAt(progress);
+    return V(center.x + normal.x * out, center.y + y, center.z + normal.z * out);
+  };
+  const tb = (a, b, thickness = 2.4, list = timber) => list.push(beamBetween(a, b, thickness));
+  const grounded = (point, sink = 1) => V(point.x, groundAt(point.x, point.z) - sink, point.z);
+  // A banded rock drum: top/bottom radius (as shares of r), r, height, foot.
+  const drum = (top, bottom, r, h, { x, y, z }, seed) =>
+    craggy(new THREE.CylinderGeometry(top, bottom, 1, 12, 6).translate(0, 0.5, 0), seed, null, 0.16).scale(r, h, r).translate(x, y, z);
+  // A sign board (8:1) beside the road, turned to face the karts arriving; a
+  // board over the road (out 0) faces straight back down it.
+  const sign = (text, progress, out, y, width, turn = 0.5) => {
+    const { normal, tangent } = frameAt(progress);
+    const spot = at(progress, out, y);
+    const side = Math.sign(out) * turn;
+    boards.push([text, box(width, width / 8, 1).rotateY(Math.atan2(-tangent.x - normal.x * side, -tangent.z - normal.z * side)).translate(spot.x, spot.y, spot.z)]);
+    if (out) {
+      tb(grounded(spot), spot, 1.6);
+      // (no cactus grows in front of the lettering)
+      exclusions.push({ r: 30, x: spot.x, z: spot.z });
+    }
+  };
+  const prop = (list, progress, out, scale = 1) => {
+    const { tangent } = frameAt(progress);
+    list.push({ position: grounded(at(progress, out), 0.2), rotationY: Math.atan2(tangent.x, tangent.z) + hash01(list.length * 3.3 + out) * (list === carts ? 0 : 3), scale });
+  };
 
   // ---- The summit station's site: the pole of inaccessibility of the
   // carousel — the road from the top of the climb, round the U and back down,
@@ -527,7 +603,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     // way round the corner, and a narrow butte on it that lifts the tower and
     // the coin clear of the mesa's rim as seen from the road.
     if (butte) {
-      const rockMaterial = createBasicMaterial('#fff', { roughness: 0.95, vertexColors: true });
+      const rockMaterial = createBasicMaterial('#fff', { map: rockMap, roughness: 0.95, vertexColors: true });
       [
         [pad + 5, butte + 12, 5],
         [Math.min(300, (site.d - 70) / 1.2), 58, 9],
@@ -573,7 +649,30 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     const COIN_Y = TOWER + 26;
     const face = spinOnAmbientClock(new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 1.2, 1.15), fog: false, map: coinFace() }));
     const rim = spinOnAmbientClock(glowing('#ffb42e', 1.35, { fog: false }));
-    put(station, new THREE.CylinderGeometry(22, 22, 4, 48).rotateX(Math.PI / 2), [rim, face, face], 0, COIN_Y);
+    const coin = new THREE.CylinderGeometry(22, 22, 4, 48).rotateX(Math.PI / 2);
+    put(station, coin, [rim, face, face], 0, COIN_Y);
+    // THE HALVINGS: the tower stands at the Horseshoe's centre, square to the
+    // chase camera all the way round, so the corner's own landmark is four
+    // more coins on hoodoos just inside the road, each half the last (the
+    // block reward: 50, 25, 12.5, 6.25). One is always ahead and left.
+    if (canyon) {
+      world.add(
+        setFlatTransform(
+          field(
+            coin,
+            [rim, face, face],
+            [0.345, 0.378, 0.411, 0.444].map((progress, index) => {
+              const side = insideOf(progress);
+              const foot = grounded(at(progress, side * (edgeAt(progress) + 46)), 4);
+              const s = 1.25 * 0.74 ** index;
+              rockBits.push(drum(0.8, 1.15, 15, 50, foot, index + 40), drum(1.25, 0.9, 15, 7, V(foot.x, foot.y + 49, foot.z), index + 50));
+              sign(`${50 / 2 ** index} BTC`, progress, side * (edgeAt(progress) + 24), 17, 48);
+              return { s, x: foot.x, y: foot.y + 60 + 22 * s, z: foot.z };
+            })
+          )
+        )
+      );
+    }
     addGlowSprite(station, '#ffb42e', 120, 0.34, COIN_Y);
     // Light column above the coin: gold at its foot fading to nothing.
     const column = new THREE.CylinderGeometry(9, 4, 460, 16, 1, true);
@@ -698,6 +797,9 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     light.renderOrder = 2;
     world.add(setFlatTransform(light));
     world.add(setFlatTransform(field(new THREE.OctahedronGeometry(1, 0), createBasicMaterial(T.seam[2][0], { emissive: T.seam[2][1], emissiveIntensity: 0.55 }), lips)));
+    // The canyon's seam is gold in the rock, not ice: the spires above are
+    // bright gold crystals, each bedded in a dark boulder.
+    if (canyon) world.add(setFlatTransform(field(new THREE.DodecahedronGeometry(0.93, 0), createBasicMaterial('#4a2418', { roughness: 0.95 }), lips)));
   }
 
   // =========================================================================
@@ -706,7 +808,7 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
   // side, a snow-loaded roof 19.5 over the deck (above the chase camera's
   // 10-12.5 eye), work-lamps, an LED line down the roof, signed portals.
   // =========================================================================
-  {
+  if (!canyon) {
     const ROOF_UNDER = 19.5;
     const ROOF_TOP = 23;
     const steps = Math.max(12, Math.round(((galleryTo - galleryFrom) * sampler.length) / 6));
@@ -774,6 +876,257 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
   }
 
   // =========================================================================
+  // 5b. HALVING CANYON'S MINE. Shaft 21 is a closed, timbered tunnel through a
+  // ridge (not the Summit's open shed): rock walls and a plank roof 22 over
+  // the deck (the chase camera's eye is 10-12.5), a timber set every 42 with
+  // two lanterns on it, ore-cart rails down one wall and crates down the
+  // other. The lining is unlit and painted in lamp-light; the road under it
+  // is dimmed by one multiply sheet with a pool left under each lantern.
+  // =========================================================================
+  if (canyon) {
+    const mine = new THREE.Group();
+    const sets = Math.round(((galleryTo - galleryFrom) * sampler.length) / 42);
+    const grids = [0, 0, 0].map(() => [[], []]);
+    const row = (grid, progress, u, profile) =>
+      profile.forEach(([out, y, v]) => {
+        const spot = at(progress, out, y);
+        grid[0].push(spot.x, spot.y, spot.z);
+        grid[1].push(u, v);
+      });
+    for (let index = 0; index <= sets; index += 1) {
+      const progress = galleryFrom + ((galleryTo - galleryFrom) * index) / sets;
+      const half = edgeAt(progress) + 11;
+      const u = index - 0.5;
+      const lining = [-1, 1].flatMap((side) => {
+        const wall = [
+          [side * half, -2, 0],
+          [side * half, 15, 0.4],
+          [side * half * 0.5, 22, 0.55],
+        ];
+        return side < 0 ? wall : wall.reverse();
+      });
+      // The ridge: its two mouths are faced by a row of the lining each.
+      if (!index) row(grids[0], progress, u, lining);
+      row(
+        grids[0],
+        progress,
+        u,
+        [-1, 1].flatMap((side) => {
+          const slope = [
+            [side * (half + 46), -8, 0],
+            [side * (half + 22), 19, 0.3],
+            [side * (half + 4), 32, 0.5],
+          ];
+          return side < 0 ? slope : slope.reverse();
+        })
+      );
+      if (index === sets) row(grids[0], progress, u, lining);
+      row(grids[1], progress, u, lining);
+      row(grids[2], progress, u, [
+        [-half, 0.5, 0],
+        [half, 0.5, 1],
+      ]);
+      // Timber set (the two at the mouths are the heavy portal frames).
+      const thick = index % sets ? 3 : 6;
+      [-1, 1].forEach((side) => {
+        tb(at(progress, side * (half - 2), -2), at(progress, side * (half - 2), 15.5), thick);
+        tb(at(progress, side * (half - 2), 15), at(progress, side * half * 0.5, 21), thick);
+        tb(at(progress, side * half * 0.28, 21), at(progress, side * half * 0.28, 18), 0.5);
+        lamps.push(at(progress, side * half * 0.28, 16.6));
+      });
+      tb(at(progress, -half * 0.5 - 2, 21), at(progress, half * 0.5 + 2, 21), thick);
+      // (mid-bay: clear of the set's posts)
+      if (index % 3 === 1) prop(carts, progress + 0.0019, half - 5.5);
+      if (index % 4 === 2) prop(crates, progress + 0.0019, 5.5 - half, 0.8 + hash01(index) * 0.5);
+      if (!(index % sets)) sign(T.shed[2], progress + (index ? 0.0004 : -0.0004), 0, 27, 56);
+    }
+    [-1.6, 1.6].forEach((gauge) => {
+      const rail = edgeAt(galleryFrom) + 5.5 + gauge;
+      tb(at(galleryFrom, rail, 0.5), at(galleryTo, rail, 0.5), 0.7, iron);
+    });
+    const shell = (grid, columns, material) => mine.add(gridMesh(grid[0], columns, material, null, grid[1]));
+    shell(grids[0], 6, createBasicMaterial('#c8693c', { map: rockMap, roughness: 0.95, side: THREE.DoubleSide }));
+    shell(grids[1], 6, new THREE.MeshBasicMaterial({ color: '#d08862', map: strata(1), side: THREE.DoubleSide }));
+    shell(
+      grids[2],
+      2,
+      new THREE.MeshBasicMaterial({
+        blending: THREE.MultiplyBlending,
+        depthWrite: false,
+        fog: false,
+        map: tile(
+          paint(64, 64, (ctx) => {
+            const pool = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+            pool.addColorStop(0, '#ffecc8');
+            pool.addColorStop(1, '#857670');
+            ctx.fillStyle = pool;
+            ctx.fillRect(0, 0, 64, 64);
+          })
+        ),
+        premultipliedAlpha: true,
+        side: THREE.DoubleSide,
+        transparent: true,
+      })
+    );
+
+    // GULCH TRESTLE: timber bents under the deck, a truss up both sides of
+    // the climb to the launch and a board over its foot; past the crest the
+    // sides drop to posts with a lantern each, a runway down the landing.
+    let last = null;
+    for (let progress = band.from + 0.002; progress < band.to; progress += 0.003) {
+      const edge = edgeAt(progress) + 1.5;
+      const launch = progress < crestProgress + 0.003;
+      const tops = [-1, 1].map((side, index) => {
+        const deck = at(progress, side * edge, -1.5);
+        const foot = grounded(at(progress, side * (edge + 9)));
+        if (deck.y - foot.y > 6) {
+          tb(foot, deck, 2.8);
+          tb(foot, at(progress, -side * edge, -1.5), 1.5);
+        }
+        const top = at(progress, side * edge, last === null ? 27 : launch ? 12 : 6.5);
+        tb(at(progress, side * edge, 0), top, 2.4);
+        if (!launch) lamps.push(top);
+        else if (last) {
+          tb(last[index], top, 2.2);
+          tb(last[index], at(progress, side * edge, 0), 1.3);
+        }
+        return last === null ? at(progress, side * edge, 12) : top;
+      });
+      if (last === null) {
+        tb(at(progress, -edge, 25.5), at(progress, edge, 25.5), 2.6);
+        sign('GULCH TRESTLE', progress, 0, 20.5, 58);
+      }
+      last = launch ? tops : 0;
+    }
+
+    // THE HALVINGS' hoodoos are with the coins (3). PICKAXE HAIRPIN: a giant
+    // pickaxe struck into a boulder at the centre of the hairpin, and the
+    // LIQUIDITY POOL water tower beyond its apex, square on from Ore Road.
+    {
+      const apex = 0.772;
+      const inside = insideOf(apex);
+      const { tangent } = frameAt(apex);
+      const foot = grounded(at(apex, inside * 80), 3);
+      const head = V(foot.x + tangent.x * 10, foot.y + 74, foot.z + tangent.z * 10);
+      rockBits.push(drum(0.7, 1.25, 17, 13, foot, 61));
+      tb(foot, head, 4.6);
+      [-1, 1].forEach((side) =>
+        iron.push(
+          new THREE.ConeGeometry(3.4, 40, 5)
+            .rotateZ((-side * Math.PI) / 1.7)
+            .translate(side * 18, -4, 0)
+            .rotateY(Math.atan2(-tangent.z, tangent.x))
+            .translate(head.x, head.y, head.z)
+        )
+      );
+      const base = grounded(at(apex, -inside * (edgeAt(apex) + 74)));
+      exclusions.push({ r: 44, x: base.x, z: base.z });
+      const leg = (x, z, y, spread) => V(base.x + x * spread, base.y + y, base.z + z * spread);
+      [
+        [1, 1],
+        [1, -1],
+        [-1, -1],
+        [-1, 1],
+      ].forEach(([x, z], index, corners) => {
+        const [nx, nz] = corners[(index + 1) % 4];
+        tb(leg(x, z, 0, 17), leg(x, z, 56, 11), 3);
+        tb(leg(x, z, 4, 16.5), leg(nx, nz, 30, 14), 1.6);
+        tb(leg(x, z, 30, 14), leg(nx, nz, 54, 11.4), 1.6);
+      });
+      const tank = new THREE.CylinderGeometry(19, 19, 26, 20, 1, true).translate(base.x, base.y + 70, base.z);
+      for (let index = 0; index < tank.attributes.uv.count; index += 1) tank.attributes.uv.setX(index, tank.attributes.uv.getX(index) * 2);
+      boards.push(['LIQUIDITY POOL', tank]);
+      iron.push(
+        new THREE.ConeGeometry(22, 12, 20).translate(base.x, base.y + 89, base.z),
+        new THREE.CylinderGeometry(20, 20, 2, 20).translate(base.x, base.y + 57, base.z)
+      );
+      prop(carts, apex - 0.004, -inside * (edgeAt(apex) + 30));
+      prop(carts, apex - 0.0025, -inside * (edgeAt(apex) + 30));
+      sign('HODL ON - HAIRPIN', 0.742, -inside * (edgeAt(0.742) + 12), 15, 60);
+    }
+
+    // RATTLESNAKE and Ore Road: rail fences on the straights between bends,
+    // barrels on the outside of each bend's exit, and the claim signs.
+    [
+      [0.488, 0.509],
+      [0.529, 0.557],
+      [0.578, 0.618],
+      [0.64, 0.66],
+    ].forEach(([from, to], run) => {
+      let post = null;
+      for (let progress = from; progress < to; progress += 0.0016) {
+        const next = at(progress, (run % 2 ? 1 : -1) * (edgeAt(progress) + 9));
+        next.y = groundAt(next.x, next.z);
+        tb(V(next.x, next.y - 1, next.z), V(next.x, next.y + 7, next.z), 1.5);
+        if (post) [3, 5.8].forEach((y) => tb(V(post.x, post.y + y, post.z), V(next.x, next.y + y, next.z), 0.8));
+        post = next;
+      }
+    });
+    [0.474, 0.519, 0.567, 0.629, 0.67, 0.706, 0.78].forEach((bend) =>
+      [0.012, 0.0126, 0.0132].forEach((step, index) => prop(barrels, bend + step, -insideOf(bend) * (edgeAt(bend) + 5 + (index % 2) * 5)))
+    );
+    ['RUG PULL RANCH', 'BUY THE DIP - 2 MI', 'NOT YOUR KEYS, NOT YOUR CLAIM', 'LAST GAS FEE FOR 21 MI'].forEach((text, index) => {
+      const progress = [0.497, 0.541, 0.592, 0.652][index];
+      sign(text, progress, (index % 2 ? -1 : 1) * (edgeAt(progress) + 16), 15, 60);
+    });
+
+    // One mesh each: timber, iron, lanterns, the sign atlas; three instanced
+    // props (cart = body + ore).
+    const merged = (list, material) => mine.add(new THREE.Mesh(mergeGeometries(list), material));
+    merged(timber, toon('#734628'));
+    merged(iron, toon('#3b3038'));
+    mine.add(field(new THREE.OctahedronGeometry(1.5, 0), glowing('#ffb04a', 1.5), lamps));
+    const rows = boards.length;
+    merged(
+      boards.map(([, geometry], index) => {
+        const { uv } = geometry.attributes;
+        for (let vertex = 0; vertex < uv.count; vertex += 1) uv.setY(vertex, 1 - (index + 1 - uv.getY(vertex)) / rows);
+        return geometry;
+      }),
+      createBasicMaterial('#fff', {
+        map: tile(
+          paint(768, 96 * rows, (ctx) => {
+            ctx.font = '900 64px "Arial Black", Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 8;
+            boards.forEach(([text], index) => {
+              const y = index * 96;
+              ctx.fillStyle = index % 2 ? '#f0dcae' : '#3a1f1a';
+              ctx.fillRect(0, y, 768, 96);
+              ctx.strokeStyle = ctx.fillStyle = index % 2 ? '#8a2416' : '#ffd34f';
+              ctx.strokeRect(8, y + 8, 752, 80);
+              ctx.fillText(text, 384, y + 52, 700);
+            });
+          })
+        ),
+        roughness: 0.9,
+      })
+    );
+    const cart = new THREE.Group();
+    put(
+      cart,
+      mergeGeometries([
+        new THREE.CylinderGeometry(4.6, 3.2, 4.4, 4).rotateY(Math.PI / 4).scale(1, 1, 1.5).translate(0, 4, 0),
+        ...[-1, 1].map((end) => new THREE.CylinderGeometry(1.5, 1.5, 6, 8).rotateZ(Math.PI / 2).translate(0, 1.5, end * 3)),
+      ]),
+      toon('#3b3038')
+    );
+    put(cart, new THREE.IcosahedronGeometry(3, 0).scale(1, 0.6, 1.5), createBasicMaterial('#ffc83e', { emissive: '#ff8a12', emissiveIntensity: 0.55 }), 0, 6.4);
+    const crate = new THREE.Group();
+    put(crate, mergeGeometries([box(6, 6, 6).translate(0, 3, 0), box(4.4, 4.4, 4.4).rotateY(0.5).translate(0.6, 8.2, 0)]), toon('#b9824a'));
+    const barrel = new THREE.Group();
+    put(barrel, new THREE.CylinderGeometry(2.3, 2.3, 6, 10).translate(0, 3, 0), toon('#c8402a'));
+    put(barrel, mergeGeometries([1.5, 4.5].map((y) => new THREE.CylinderGeometry(2.5, 2.5, 0.7, 10).translate(0, y, 0))), toon('#f4e3c0'));
+    [
+      [cart, carts],
+      [crate, crates],
+      [barrel, barrels],
+    ].forEach(([template, list]) => instanceTemplateField(template, list).forEach((mesh) => mine.add(mesh)));
+    world.add(markCameraExempt(mine));
+  }
+
+  // =========================================================================
   // 6. PEAKS — fewer, bigger: one massif in the infield, a ring outside.
   // =========================================================================
   {
@@ -814,6 +1167,21 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
       } while (road.farDistance(x, z) < r + 220 && distance < extent * 3);
       sites.push({ h: r * (1.2 + hash01(k * 7.7) * 0.6) * (canyon ? 0.42 : 1), r, seed: k + 3.1, x, z });
     }
+    // The canyon's middle distance: smaller mesas off both sides of the
+    // rattlesnake, Ore Road and the hairpin, wherever one stands clear of
+    // every road; and every mesa gets a talus skirt and a second tier.
+    if (canyon) {
+      [0.47, 0.5, 0.53, 0.56, 0.59, 0.62, 0.66, 0.7, 0.74, 0.79].forEach((progress, index) => {
+        const r = 46 + hash01(index * 9.1) * 44;
+        const { x, z } = at(progress, (index % 2 ? 1 : -1) * (edgeAt(progress) + r * 1.6 + 30 + hash01(index * 5.3) * 60));
+        if (road.farDistance(x, z) > r * 1.5 + 44 && !excluded(x, z)) sites.push({ h: r * (1.1 + hash01(index * 2.7) * 0.9), r, seed: index + 20, x, z });
+      });
+      sites.forEach(({ h, r, seed, x, z }) => {
+        const y = groundAt(x, z) - 6;
+        // (the skirt's widest jittered reach stays 70 short of any road)
+        rockBits.push(drum(0.75, 1, Math.min(r * 1.45, road.farDistance(x, z) - 70) / 1.2, h * 0.26, V(x, y, z), seed + 1), drum(0.7, 0.9, r * 0.42, h * 0.4, V(x + r * 0.12, y + h * 0.97, z - r * 0.1), seed + 2));
+      });
+    }
     const peaks = new THREE.Mesh(
       mergeGeometries(
         sites.map((peak) =>
@@ -822,9 +1190,9 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
           craggy((canyon ? new THREE.CylinderGeometry(0.66, 1, 1, 12, 6) : new THREE.ConeGeometry(1, 1, 10, 5)).translate(0, 0.5, 0), peak.seed, snowLine(0.5), canyon ? 0.16 : 0.34)
             .scale(peak.r, peak.h, peak.r)
             .translate(peak.x, groundAt(peak.x, peak.z) - 6, peak.z)
-        )
+        ).concat(rockBits)
       ),
-      createBasicMaterial('#fff', { roughness: 0.95, vertexColors: true })
+      createBasicMaterial('#fff', { map: rockMap, roughness: 0.95, vertexColors: true })
     );
     peaks.userData.kind = 'summit-peaks';
     world.add(setFlatTransform(peaks));
@@ -841,14 +1209,15 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
     const pine = new THREE.Group();
     // The canyon's "pine" is a saguaro: a trunk and three elbowed arms (one
     // across the other two, so no view shows a bare pole).
+    // Capsules, so every limb ends in a dome and the elbows are round.
     const arm = (side, y, height) => [
-      new THREE.CylinderGeometry(0.045, 0.045, 0.2, 6).rotateZ(Math.PI / 2).translate(side * 0.12, y, 0),
-      new THREE.CylinderGeometry(0.045, 0.05, height, 6).translate(side * 0.22, y + height / 2, 0),
+      new THREE.CapsuleGeometry(0.052, 0.17, 1, 6).rotateZ(Math.PI / 2).translate(side * 0.13, y, 0),
+      new THREE.CapsuleGeometry(0.052, height, 2, 6).translate(side * 0.23, y + height / 2, 0),
     ];
     if (canyon) {
       put(
         pine,
-        mergeGeometries([new THREE.CylinderGeometry(0.065, 0.08, 1, 7).translate(0, 0.5, 0), ...arm(1, 0.4, 0.36), ...arm(-1, 0.56, 0.26), ...arm(1, 0.3, 0.2).map((part) => part.rotateY(Math.PI / 2))]),
+        mergeGeometries([new THREE.CapsuleGeometry(0.085, 0.86, 2, 7).translate(0, 0.48, 0), ...arm(1, 0.4, 0.36), ...arm(-1, 0.56, 0.26), ...arm(1, 0.3, 0.2).map((part) => part.rotateY(Math.PI / 2))]),
         toon('#3c8a58')
       );
     } else put(pine, new THREE.CylinderGeometry(0.03, 0.045, 0.2, 6), toon('#3a2a3e'), 0, 0.1);
@@ -900,11 +1269,11 @@ export const addSatoshiSummitDressing = (world, sampler, trackDef, ambient, help
       rock(spot.x, spot.z, 24 + (index % 3) * 9, progress * 1000);
     });
     for (let progress = galleryFrom; progress <= galleryTo; progress += 0.007) {
-      const spot = beside(progress, galleryInside, edgeAt(progress) + 38);
+      const spot = beside(progress, galleryInside, edgeAt(progress) + (canyon ? 64 : 38));
       rock(spot.x, spot.z, 18 + hash01(progress * 313) * 10, progress * 977);
     }
     if (pines.length) instanceTemplateField(pine, pines).forEach((mesh) => world.add(mesh));
-    const rockMaterial = createBasicMaterial('#fff', { roughness: 0.9, vertexColors: true });
+    const rockMaterial = createBasicMaterial('#fff', { map: rockMap, roughness: 0.9, vertexColors: true });
     rocks.forEach((list, variant) => {
       if (!list.length) return;
       const template = new THREE.Group();
