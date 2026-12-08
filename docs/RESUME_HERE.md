@@ -21,12 +21,19 @@ Battery **19/19** on `7223ba4b` (desktop Chromium; the new gate is
   0.88 / 0.87 (50cc / 100cc). Noisy data; `?rivalSeed=N` pins a race.
 - **Halving Canyon** is merged but hidden (section below). Owner 2026-12-08:
   keep it, polish the weak spots (tunnel, gold spires, esses, horseshoe
-  landmark, menu art): that pass is on `work-track4` in
-  `~/PenguinKart-Agents/track4`, not merged yet.
-- **Hero Kart and Ice Sled**: round-one rebuilds rejected by the owner for
-  losing the originals' look; round-two candidates in
-  `~/PenguinKart-Revamp/herokart-v2` and `icesled-v2`, pictures in
-  `~/Desktop/Penguin-Kart-Icon-Art/kart-revamp/` (`*-r2-*`). Not promoted.
+  landmark, menu art): done, see below.
+- **Hero Kart and Ice Sled rebuilt and swapped in** (owner 2026-12-08, from
+  the pictures): Hero Kart = round two (the same buggy, faceted), Ice Sled =
+  round ONE (the blue-and-white bobsled; the owner preferred it to the
+  ice-look round two, which stays at
+  `~/PenguinKart-Revamp/icesled-v2/.../out/ice-sled-v2.glb`). Every kart is
+  script-built now; `UNTOUCHED` in test-kart-paint-protect is empty.
+- **Halving Canyon polish merged** (tunnel, trestle, the Halvings, hairpin,
+  strata, sepia menu backdrop); still preview-only. JS gzip 564.01 of 570.
+- **Battery on `936642e7`: 18/19.** Soak failed once (heap 26 -> 49 MiB at
+  race 9, a second GL context retained through 8 settle passes), then passed
+  twice re-run alone (growth 1.1-1.2 MiB). Treated as a collection-timing
+  flake under load, not proven; watch it.
 
 ## 2026-12-07 — fourth track: Halving Canyon (PREVIEW, not in the cup)
 
