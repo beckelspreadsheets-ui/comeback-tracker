@@ -106,7 +106,10 @@ const kartThresholdDefaults = {
   imageTotalMiB: 2.5,
   // 540 -> 560 (owner ack 2026-10-22): Satoshi Summit, game feel, coaching,
   // coins + paints and Mirror Mode together landed at 540.09 KiB.
-  javascriptTotalGzipKiB: 560,
+  // 560 -> 570 (owner ack 2026-12-08, asked directly): Halving Canyon (a
+  // fourth track), the time-trial medal ghosts and gap readout, and the rival
+  // drivers together landed at 561.24 KiB.
+  javascriptTotalGzipKiB: 570,
   javascriptTotalMiB: 2.0,
   largestFileMiB: 3.0,
   largestJavaScriptGzipKiB: 400,
