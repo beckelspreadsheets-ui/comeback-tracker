@@ -1,5 +1,5 @@
-// "Keep gold gold": the seven rebuilt karts carry the paint-protect vertex flag
-// (src/game/race/render/paintProtect.js) and the four older karts do not.
+// "Keep gold gold": every kart is rebuilt by script now and carries the
+// paint-protect vertex flag (src/game/race/render/paintProtect.js).
 // A re-pack or a re-export that silently dropped the attribute would put the
 // lilac coins back with no error anywhere, so the files are checked here.
 // Pure node, no browser.
@@ -14,6 +14,8 @@ const KARTS = new URL('../src/assets/game/models/karts/', import.meta.url);
 // file -> [fewest, most] protected vertices as a share of the kart. Gold and
 // lamps are a part of each kart, never none of it and never most of it.
 const PROTECTED = {
+  // headlamp lens, tail lamp bar and the jet glow ring
+  '../tripo/ice-sled.glb': [0.001, 0.1],
   // the cyan lamp bars
   '../tripo/hero-kart-tripo.glb': [0.003, 0.1],
   // headlamps, the wheel display and the rain light
@@ -29,7 +31,7 @@ const PROTECTED = {
   'pixel-pickup.glb': [0.01, 0.2],
   'sat-stacker.glb': [0.3, 0.6],
 };
-const UNTOUCHED = ['../tripo/ice-sled.glb'];
+const UNTOUCHED = [];
 
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });

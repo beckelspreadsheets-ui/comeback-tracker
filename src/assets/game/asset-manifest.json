@@ -280,27 +280,20 @@
   },
   {
     "filePath": "src/assets/game/models/tripo/ice-sled.glb",
-    "source": "Approved optimized candidate from asset-pipeline/raw/runtime-copies/ice-sled__3f70a14552d5.glb",
-    "license": "Owner-created/generated asset; see approval and proof ledger",
-    "role": "Runtime promoted asset for ice-sled-candidate-blender-decimate-rival-kart-blender-15k-v1",
-    "sizeBudget": "Promoted candidate hash sha256:bd6ce093427fcb99758f9fe1e07d9199aca7add3cf8a7816423e097a9eadc91e",
+    "source": "Rebuilt from scratch by script, 2026-12-08: scripts/blender/kart-revamp/build_icesled.py (Blender 5.1, no AI lift), built and packed with `scripts/blender/kart-revamp/build.sh icesled ice-sled-v2 --seat=-0.116`. Replaces the 2026-06 AI lift.",
+    "license": "Project-owned: built from nothing by an in-repo Blender script (no AI lift, no imported meshes or images); no people/animals/penguins",
+    "runtimeTransform": "scripts/blender/kart-revamp/pack-glb.mjs: meshopt level high and nothing else (no weld, no simplify, no texture work; the blanket `optimize` verb is banned). Adds the seat_mount node.",
+    "role": "Ice Sled body (KART_OPTIONS icesled, Fast & slippery; Seth Penguin starts in it): a blue-and-white racing bobsled rebuilt by script, on four steel runners with sprung front struts, twin tail stabilisers, two jet nozzles, a padded seat and a number disc. Nose +X -> mount yaw -PI/2 (KART_NOSE_YAW.icesled, unchanged). One mesh and NO wheel nodes (the game would spin them), so the runners do not steer; it stands on its runner blades; seat_mount present",
+    "sizeBudget": "hero-kart class; 361 KiB shipped; 11022 tris vs 25000 hard; one 1024 colour JPEG plus small 256 maps; _PAINT_PROTECT vertex attribute written by the build (the blue shell, stabilisers, scoops, strut fairings and runner tip caps take a racer wash or a bought paint; white belly, stripes, number disc, runners, steel, seat and nozzles are neutral; the headlamp, tail lamp bar and jet glow ring are protected); 1 draw call; shipped sha256:ade644837f341556d8731fe7b057b9e1bbc0beabb947fdcda65d4a5c0b4a4a6d",
     "fallback": "Existing runtime loader fallback behavior remains in place if this GLB fails to load",
+    "proof": "scripts/blender/kart-revamp/renders/icesled/ (studio compare strips against the old body, desktop game captures on the setup screen and in a race, stock and under a bought paint)",
     "promotion": {
-      "approvalPath": "asset-pipeline/gallery/runs/2026-06-19T16-16-30-254Z__asset-gallery/approval-template.json",
-      "assetId": "ice-sled-candidate-blender-decimate-rival-kart-blender-15k-v1",
-      "candidateHash": "sha256:bd6ce093427fcb99758f9fe1e07d9199aca7add3cf8a7816423e097a9eadc91e",
-      "candidateRepoPath": "asset-pipeline/working/blender-decimate/2026-06-19T16-14-41-834Z__blender-decimation/ice-sled/ice-sled__rival-kart-blender-15k-v1__3f70a14552d5__6fb1ace0efe5__meshopt.glb",
-      "promotedAt": "2026-06-20T13:22:07.811Z",
-      "proofRun": "asset-pipeline/proof/runs/2026-06-18T15-17-27-452Z__race-proof",
-      "sourceHash": "sha256:3f70a14552d5a12aaed5c88f0ca4bfbe210c3481c023e800ca4a9aadce772e3d",
-      "sourceRepoPath": "asset-pipeline/raw/runtime-copies/ice-sled__3f70a14552d5.glb"
+      "approval": "Kart: owner-approved Ice Sled. Rebuilt body: owner 2026-12-08 picked 'Round one' (the bobsled) over round two (the ice look) and the old model",
+      "promotedAt": "2026-12-08",
+      "labEvidence": "scripts/blender/kart-revamp/renders/icesled/; desktop Chromium only, not run on a device"
     },
-    "assetClass": "rival-kart",
-    "assetId": "ice-sled-candidate-blender-decimate-rival-kart-blender-15k-v1",
-    "outputHash": "sha256:1f78089ce7021a5127167957347cea10be89c40dc1dcf7ea2ae83b57d7bb6a01",
-    "sourceHash": "sha256:3f70a14552d5a12aaed5c88f0ca4bfbe210c3481c023e800ca4a9aadce772e3d",
-    "status": "runtime-hard-pass-target-warning",
-    "runtimeTransform": "Approved blender-decimate rival-kart-blender-15k-v1; 2026-11-19 baked-in penguin face removed from the seat hood (beak deleted and capped, face retargeted to existing navy texels), repacked meshopt medium"
+    "outputHash": "sha256:ade644837f341556d8731fe7b057b9e1bbc0beabb947fdcda65d4a5c0b4a4a6d",
+    "assetClass": "rival-kart"
   },
   {
     "filePath": "src/assets/game/models/items/fishbone-trap.glb",
