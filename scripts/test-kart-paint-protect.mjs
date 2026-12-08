@@ -14,6 +14,8 @@ const KARTS = new URL('../src/assets/game/models/karts/', import.meta.url);
 // file -> [fewest, most] protected vertices as a share of the kart. Gold and
 // lamps are a part of each kart, never none of it and never most of it.
 const PROTECTED = {
+  // the cyan lamp bars
+  '../tripo/hero-kart-tripo.glb': [0.003, 0.1],
   // headlamps, the wheel display and the rain light
   'ice-racer.glb': [0.003, 0.1],
   // aqua trim, sunset badges, glass and lamps
@@ -27,7 +29,7 @@ const PROTECTED = {
   'pixel-pickup.glb': [0.01, 0.2],
   'sat-stacker.glb': [0.3, 0.6],
 };
-const UNTOUCHED = ['../tripo/hero-kart-tripo.glb', '../tripo/ice-sled.glb'];
+const UNTOUCHED = ['../tripo/ice-sled.glb'];
 
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });

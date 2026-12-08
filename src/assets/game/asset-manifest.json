@@ -190,13 +190,19 @@
   },
   {
     "filePath": "src/assets/game/models/tripo/hero-kart-tripo.glb",
-    "source": "Owner-generated with Tripo (image-to-3D) on 2026-06-11 from the approved V2 hero kart trait card crops (tmp/tripo-inputs/); optimized in-repo via gltf-transform to ~40k triangles, 1024px texture",
-    "license": "Owner-generated asset (Tripo free-tier credits include commercial rights)",
-    "role": "Hero Kart body (KART_OPTIONS hero, the 1.0 stat baseline; CRRT Bunny's signature ride); fused mesh (static wheels). Also the fallback body for any kart whose GLB fails to load",
-    "sizeBudget": "About 1.5 MB GLB with embedded 1024px texture, ~40k triangles",
+    "source": "Rebuilt from scratch by script, 2026-12-08: scripts/blender/kart-revamp/build_herokart.py (Blender 5.1, no AI lift), built and packed with `scripts/blender/kart-revamp/build.sh herokart hero-kart-v2 --seat=-0.108 --join-rear`. Replaces the 2026-06 AI lift.",
+    "license": "Project-owned: built from nothing by an in-repo Blender script (no AI lift, no imported meshes or images); no people/animals/penguins",
+    "runtimeTransform": "scripts/blender/kart-revamp/pack-glb.mjs: meshopt level high and nothing else (no weld, no simplify, no texture work; the blanket `optimize` verb is banned). Adds the seat_mount node.",
+    "role": "Hero Kart body (KART_OPTIONS hero, the 1.0 stat baseline; CRRT Bunny's signature ride): the red dune buggy rebuilt by script, with faceted panels, a zig-zag cockpit rail over a graphite belt, a dark fascia with three cyan lamps, twin white hood stripes, an open roll hoop and fat red-ringed tyres. Nose +X -> mount yaw -PI/2 (KART_NOSE_YAW.hero, unchanged); wheel nodes wheel_front_l / wheel_front_r / wheel_rear under hub nodes, seat_mount present. Also the fallback body for any kart whose GLB fails to load",
+    "sizeBudget": "hero-kart class; 379 KiB shipped; 12878 tris vs 25000 hard; one 1024 colour JPEG plus small 256 maps; _PAINT_PROTECT vertex attribute written by the build (the red panels take a racer wash or a bought paint; graphite frame, stripes, hoop, seat and tyres are neutral; the cyan lamps are protected); 4 draw calls (body, two front wheels, joined rear); shipped sha256:6df7533daced609a04ab417a8fbd712c9a7ad6d52817b49af924cabf565a1811",
     "fallback": "Procedural kart body stays if this GLB fails; it is itself the fallback body for any other kart whose GLB fails",
-    "sourceHash": "sha256:6d6817d9b429a6ce4d5e6b1c56628b0eff89e9d926f58d76f63a6ff86da64f62",
-    "outputHash": "sha256:6d6817d9b429a6ce4d5e6b1c56628b0eff89e9d926f58d76f63a6ff86da64f62"
+    "proof": "scripts/blender/kart-revamp/renders/herokart/ (studio compare strips against the old body, desktop game captures on the setup screen and in a race, stock and under a bought paint)",
+    "promotion": {
+      "approval": "Kart: owner-approved V2 hero kart. Rebuilt body: owner 2026-12-08, 'i like round 2 on the hero kart' (round one was rejected for losing the buggy shape)",
+      "promotedAt": "2026-12-08",
+      "labEvidence": "scripts/blender/kart-revamp/renders/herokart/; desktop Chromium only, not run on a device"
+    },
+    "outputHash": "sha256:6df7533daced609a04ab417a8fbd712c9a7ad6d52817b49af924cabf565a1811"
   },
   {
     "filePath": "src/assets/game/models/avatars/seth-penguin.glb",
