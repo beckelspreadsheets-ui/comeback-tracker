@@ -1,5 +1,33 @@
 # RESUME HERE — Penguin Kart game
 
+## 2026-12-08 — time trial medals, rival drivers, Halving Canyon merged as preview
+
+Battery **19/19** on `7223ba4b` (desktop Chromium; the new gate is
+`npm run test:kart:time-trial`). JS gzip 561.24 of **570** KiB (owner raised
+560 -> 570 on 2026-12-08, asked directly). Nothing here has run on a phone.
+
+- **Time trial**: live gap to the chased ghost (plate above POSITION, lap
+  split in the lap banner) and bronze / silver / gold staff ghosts on the
+  three shipped tracks, Assisted only. Gold is the autoplay's lap, silver and
+  bronze the same lap slowed 6% and 15%; no person has tried them. Files are
+  fetched per track; regenerate with `npm run generate:staff-ghosts` after
+  `build:kart` whenever a track's geometry changes
+  (`scripts/test-kart-staff-ghosts.mjs` fails on a stale one, and will fail
+  for Halving Canyon the day it leaves `PREVIEW_TRACKS`).
+- **Rival drivers** (`src/game/race/rivalDrivers.js`): seeded per-rival
+  styles, lines, mistakes, item intent and slipstream. Classic rival order
+  changes up about a quarter; Assisted unchanged (the band dominates).
+  Classic pace went one more step down with it: Retro 0.89 / 0.85, Mix
+  0.88 / 0.87 (50cc / 100cc). Noisy data; `?rivalSeed=N` pins a race.
+- **Halving Canyon** is merged but hidden (section below). Owner 2026-12-08:
+  keep it, polish the weak spots (tunnel, gold spires, esses, horseshoe
+  landmark, menu art): that pass is on `work-track4` in
+  `~/PenguinKart-Agents/track4`, not merged yet.
+- **Hero Kart and Ice Sled**: round-one rebuilds rejected by the owner for
+  losing the originals' look; round-two candidates in
+  `~/PenguinKart-Revamp/herokart-v2` and `icesled-v2`, pictures in
+  `~/Desktop/Penguin-Kart-Icon-Art/kart-revamp/` (`*-r2-*`). Not promoted.
+
 ## 2026-12-07 — fourth track: Halving Canyon (PREVIEW, not in the cup)
 
 Branch `work-track4`. A red-rock mining gulch in clear daylight, the one
