@@ -97,7 +97,14 @@ import {
   classicSlipStep,
   classicSpeedStep,
   classicSurfaceAt,
+  classicTouchHelpYaw,
   classicWallStep,
+  CLASSIC_TOUCH_HELP_LABELS,
+  CLASSIC_TOUCH_HELP_LEVELS,
+  CLASSIC_TOUCH_HELP_ORDER,
+  CLASSIC_TOUCH_HELP_STORAGE_KEY,
+  nextClassicTouchHelp,
+  normalizeClassicTouchHelp,
   classicWorldVelocity,
   createClassicState,
   MIX,
@@ -269,6 +276,13 @@ import './comebackCityThreeKartRace.css';
 // Motion permission is per app launch on iOS (see the tilt effect below);
 // this remembers that it has been granted in this one.
 let tiltMotionGranted = false;
+// Touch steering help in Retro / Classic Mix (classicHandling.js). Touch
+// sessions use the player's saved level; ?steerHelp=off|light|full forces a
+// level on any input, for tests.
+const STEER_HELP_PARAM = (() => {
+  const value = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('steerHelp') : null;
+  return CLASSIC_TOUCH_HELP_ORDER.includes(value) ? value : null;
+})();
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const lerp = (from, to, amount) => from + (to - from) * amount;
@@ -10130,6 +10144,7 @@ const publishTelemetry = (
     // Classic handling: which model, and the wall hits it has taken.
     handling: race.handling,
     classicWallHits: race.classic ? race.classic.wallHits : 0,
+    classicHelpYaw: race.classic ? Number((race.classic.helpYaw || 0).toFixed(3)) : 0,
     classicTurbos: race.classic ? race.classic.turbos : 0,
     classicBackfires: race.classic ? race.classic.backfires : 0,
     classicSaves: race.classic ? race.classic.saves : 0,
@@ -10511,6 +10526,27 @@ export const ComebackCityThreeKartRace = ({
       const next = nextSteerSensitivity(value);
       try {
         window.localStorage?.setItem(STEER_SENSITIVITY_STORAGE_KEY, next);
+      } catch {
+        /* private mode */
+      }
+      return next;
+    });
+  };
+  // Steering help level for Retro / Classic Mix on touch (classicHandling.js).
+  const [steerHelp, setSteerHelp] = useState(() => {
+    try {
+      return normalizeClassicTouchHelp(typeof window !== 'undefined' ? window.localStorage?.getItem(CLASSIC_TOUCH_HELP_STORAGE_KEY) : null);
+    } catch {
+      return normalizeClassicTouchHelp(null);
+    }
+  });
+  const steerHelpRef = useRef(steerHelp);
+  steerHelpRef.current = steerHelp;
+  const cycleSteerHelp = () => {
+    setSteerHelp((value) => {
+      const next = nextClassicTouchHelp(value);
+      try {
+        window.localStorage?.setItem(CLASSIC_TOUCH_HELP_STORAGE_KEY, next);
       } catch {
         /* private mode */
       }
@@ -12212,6 +12248,29 @@ export const ComebackCityThreeKartRace = ({
             // downstream — rivals, items, coins, crossers, camera — keeps
             // consuming exactly the two numbers it always has.
             if (classic) {
+              classic.helpYaw = 0;
+              const helpTune =
+                CLASSIC_TOUCH_HELP_LEVELS[STEER_HELP_PARAM ?? (input.autoThrottle ? steerHelpRef.current : 'off')];
+              if (helpTune && !race.drift && !airState.airborne && !spinning && race.speed > 20) {
+                const here = engine.sampler.projectToSpline(race.freeBody.x, race.freeBody.z, race.progress);
+                const ahead = engine.sampler.pointAt(
+                  (here.progress + (race.speed * helpTune.lookAhead) / engine.sampler.length) % 1,
+                  0
+                ).tangent;
+                const barrier = engine.sampler.barrierOffsetAt
+                  ? engine.sampler.barrierOffsetAt(here.progress)
+                  : engine.sampler.widthAt(here.progress) * 0.44 + 12;
+                classic.helpYaw = classicTouchHelpYaw({
+                  distance: here.distance,
+                  heading: race.freeBody.heading,
+                  limit: barrier - CLASSIC.kartHalfWidth,
+                  normal: here.normal,
+                  roadHeading: Math.atan2(ahead.x, ahead.z),
+                  stick: race.steer,
+                  tune: helpTune,
+                });
+                race.freeBody.heading += classic.helpYaw * dt;
+              }
               const moved = stepClassicBody(race.freeBody, {
                 authority: airState.airborne ? 0 : spinning ? 0.12 : 1,
                 dt,
@@ -15358,6 +15417,17 @@ export const ComebackCityThreeKartRace = ({
           >
             Steer {steerSensitivityTune(steerSensitivity).label}
           </button>
+          {isClassicHandling(resolvedHandling) ? (
+            <button
+              aria-label={`Steering help: ${CLASSIC_TOUCH_HELP_LABELS[steerHelp]}. Tap to change.`}
+              className="three-kart-race__steer-sens three-kart-race__steer-help"
+              data-testid="race-touch-steer-help"
+              onClick={cycleSteerHelp}
+              type="button"
+            >
+              Help {CLASSIC_TOUCH_HELP_LABELS[steerHelp]}
+            </button>
+          ) : null}
           <div aria-label="Race touch controls" className="three-kart-race__touch three-kart-race__touch--cluster">
             <button
               aria-label="Brake"

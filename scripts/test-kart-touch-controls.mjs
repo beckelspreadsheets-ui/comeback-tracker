@@ -336,7 +336,43 @@ try {
     check('the choice is saved', (await page.evaluate(() => window.localStorage.getItem('cc-kart-steer-sensitivity'))) === 'high');
     await tap();
     check('and a third tap wraps back to Steer Low', (await pill()) === 'Steer Low', await pill());
+    check('Assisted shows no steering help pill', (await page.evaluate(() => document.querySelector('[data-testid="race-touch-steer-help"]'))) === null);
     check('no page errors (steer sensitivity)', pageErrors.length === 0, pageErrors.join(' | '));
+    await context.close();
+  }
+
+  // Steering help (Retro / Classic Mix on touch): starts on Light, the pill
+  // cycles Light, Full, Off, the choice is saved, and the help is really
+  // steering: with the thumb off the glass the kart is turned toward the road.
+  {
+    const { context, page, pageErrors } = await openRace({ handling: 'retro' });
+    const pill = () => page.evaluate(() => document.querySelector('[data-testid="race-touch-steer-help"]')?.textContent.trim());
+    const tap = () => page.evaluate(() => document.querySelector('[data-testid="race-touch-steer-help"]').click());
+    check('Retro on touch starts on Help Light', (await pill()) === 'Help Light', await pill());
+    await page.waitForFunction(() => (window.__comebackCityKartTelemetry?.speed ?? 0) > 60, null, { timeout: 30000 });
+    const helpSeen = async (ms) =>
+      page.evaluate(async (duration) => {
+        let most = 0;
+        const until = performance.now() + duration;
+        while (performance.now() < until) {
+          most = Math.max(most, Math.abs(window.__comebackCityKartTelemetry.classicHelpYaw || 0));
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        return most;
+      }, ms);
+    const light = await helpSeen(12000);
+    check('Light: hands off, the help turns the kart toward the road', light > 0.02 && light <= 2.6, `most ${light} rad/s`);
+    await tap();
+    check('a tap moves it to Help Full', (await pill()) === 'Help Full', await pill());
+    await tap();
+    check('another tap moves it to Help Off', (await pill()) === 'Help Off', await pill());
+    check('the choice is saved', (await page.evaluate(() => window.localStorage.getItem('cc-kart-steer-help'))) === 'off');
+    await page.waitForTimeout(600);
+    const off = await helpSeen(4000);
+    check('Off: the help does nothing', off === 0, `most ${off} rad/s`);
+    await tap();
+    check('and a third tap wraps back to Help Light', (await pill()) === 'Help Light', await pill());
+    check('no page errors (steering help)', pageErrors.length === 0, pageErrors.join(' | '));
     await context.close();
   }
 } catch (error) {

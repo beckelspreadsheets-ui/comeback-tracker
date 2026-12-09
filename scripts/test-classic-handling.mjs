@@ -513,5 +513,64 @@ process.stdout.write('\ntilt in Classic\n');
   check(readHandlingMode({ search: '', storage: storage('nonsense') }) === 'assisted', 'an unknown saved choice falls back to Assisted');
 }
 
+// Touch steering help: on a straight road, a kart left pointing 20 degrees off
+// with the thumb lifted must come back to the road's direction and stay off
+// the wall; without the help the same kart drives straight into it.
+{
+  const { CLASSIC, CLASSIC_TOUCH_HELP, classicTouchHelpYaw, stepClassicBody } = await import('../src/game/race/classicHandling.js');
+  process.stdout.write('\ntouch steering help\n');
+  const limit = 40;
+  // Road along +z: projectToSpline's normal is (-tz, tx) = (-1, 0).
+  const normal = { x: -1, z: 0 };
+  const drive = ({ help, startHeading, stickAt = () => 0, seconds = 4, startX = 0 }) => {
+    const body = { heading: startHeading, lateralVel: 0, x: startX, z: 0 };
+    const dt = 1 / 60;
+    let worst = 0;
+    let touched = false;
+    for (let t = 0; t < seconds; t += dt) {
+      const stick = stickAt(t);
+      const distance = body.x * normal.x;
+      if (help) body.heading += classicTouchHelpYaw({ distance, heading: body.heading, limit, normal, roadHeading: 0, stick }) * dt;
+      stepClassicBody(body, { dt, speed: 200, steer: stick });
+      worst = Math.max(worst, Math.abs(body.x));
+      if (Math.abs(body.x) >= limit) touched = true;
+    }
+    return { heading: body.heading, touched, worst };
+  };
+  const off = 20 * (Math.PI / 180);
+  for (const sign of [1, -1]) {
+    const helped = drive({ help: true, startHeading: sign * off });
+    const alone = drive({ help: false, startHeading: sign * off });
+    const way = sign > 0 ? 'one way' : 'the other way';
+    check(!helped.touched && Math.abs(helped.heading) < 0.03, `thumb lifted, 20 degrees off ${way}: the kart lines up and stays off the wall`, `worst ${helped.worst.toFixed(1)} of ${limit}, heading ${helped.heading.toFixed(3)}`);
+    check(alone.touched, `without the help the same kart reaches the wall (${way})`, `worst ${alone.worst.toFixed(1)}`);
+  }
+  // Held against the wall with full stick, the guard keeps the kart from
+  // pointing further into it than a shallow angle.
+  for (const sign of [1, -1]) {
+    const body = { heading: 0, lateralVel: 0, x: sign * limit * 0.9, z: 0 };
+    const dt = 1 / 60;
+    let steepest = 0;
+    for (let t = 0; t < 2; t += dt) {
+      body.x = sign * limit * 0.9; // pinned beside the wall: only the angle is under test
+      const distance = body.x * normal.x;
+      const before = body.heading;
+      // The stick sign that turns the nose toward this wall: find it once.
+      const probe = { heading: 0, lateralVel: 0, x: 0, z: 0 };
+      stepClassicBody(probe, { dt, speed: 200, steer: 1 });
+      const stickInto = Math.sign(probe.heading) === sign ? 1 : -1;
+      body.heading += classicTouchHelpYaw({ distance, heading: body.heading, limit, normal, roadHeading: 0, stick: stickInto }) * dt;
+      stepClassicBody(body, { dt, speed: 200, steer: stickInto });
+      steepest = Math.max(steepest, sign * Math.sin(body.heading));
+      void before;
+    }
+    check(steepest < 0.3, `full stick into the ${sign > 0 ? 'right' : 'left'} wall: the nose stays shallow`, `sin of the angle into the wall ${steepest.toFixed(2)}`);
+  }
+  // In the middle of the road with real steer on, the help does nothing.
+  check(classicTouchHelpYaw({ distance: 0, heading: 0.4, limit, normal, roadHeading: 0, stick: 0.8 }) === 0, 'mid-road with the stick over, the help is silent');
+  check(Math.abs(classicTouchHelpYaw({ distance: 0, heading: 3, limit, normal, roadHeading: 0, stick: 0 })) <= CLASSIC_TOUCH_HELP.alignYaw + 1e-9, 'lining up never swings faster than its cap');
+  check(CLASSIC_TOUCH_HELP.alignYaw < CLASSIC.yawTop, 'the lining-up cap is under the full-lock turn, so corners are still driven');
+}
+
 process.stdout.write(`\n${failures ? `${failures} FAILURES` : 'PASS'}\n`);
 if (failures) process.exit(1);

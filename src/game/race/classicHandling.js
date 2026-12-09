@@ -326,6 +326,89 @@ export const stepClassicBody = (
   return { slip: wrapAngle(body.heading - travel), speed: Math.max(0, forward) };
 };
 
+// TOUCH STEERING HELP (Retro and Classic Mix on a phone).
+//
+// Owner on the phone, Classic Mix, 2026-12-08, after the thumb reach and tilt
+// had been retuned three times and given a Low / Med / High setting: "there
+// is no intuitive steering about it you just hit the sides non stop as you
+// turn ... we went from way too easy to way too hard". Assisted rides the
+// road by itself; Classic is a free kart that keeps turning for as long as
+// any steer is left and never points itself back down the road. With keys
+// that is a tap and a release. On glass the throttle is always down, a thumb
+// drag or a tilted phone has no centre to feel, and straightening needs an
+// equal counter-steer. This is the step between the two:
+//
+// - Ease off the steer and the nose swings to the road's direction (a little
+//   ahead of the kart, so it leans into a bend rather than lagging it). It is
+//   capped well under what a real corner needs, so corners are still driven.
+// - Close to a wall and pointing at it, the nose is turned back along the
+//   road whatever the stick says, harder than full lock can turn it in: the kart runs
+//   along the wall rather than into it.
+//
+// Not in a power slide (the slide owns the arc), in the air or spun out.
+export const CLASSIC_TOUCH_HELP = Object.freeze({
+  // Lining up fades out as the player asks for more turn (share of full lock,
+  // which is stick^steerExponent) and is gone by this much.
+  fadeTurn: 0.3,
+  // rad/s of swing per radian off the road's direction, and the most of it.
+  alignGain: 3,
+  alignYaw: 0.9,
+  // How far ahead the road's direction is read, seconds of travel.
+  lookAhead: 0.25,
+  // The wall guard starts this share of the way from the centreline to the
+  // barrier and is full at the barrier.
+  wallFrom: 0.5,
+  wallGain: 9,
+  wallYaw: 2.6,
+  // sin of the angle into the wall at which the guard is at full strength.
+  wallInto: 0.15,
+});
+
+// How much help, picked by the player (Mario Kart Tour lets the strength of
+// its smart steering be set the same way). Measured with the clumsy-thumb
+// driver in scripts/probe-touch-thumb.mjs over all four tracks, per lap:
+//
+//   off:   ~50 wall hits, ~93 s laps. What the owner had on the phone.
+//   light: ~6 wall hits, ~56 s laps; a kart nobody steers takes ~86 s with
+//          ~41 s of it on the wall, so the corners are still the player's.
+//   full:  ~3 wall hits, ~53 s laps; an unsteered kart still laps in ~63 s,
+//          which is close to driving itself.
+export const CLASSIC_TOUCH_HELP_LEVELS = Object.freeze({
+  off: null,
+  light: Object.freeze({ ...CLASSIC_TOUCH_HELP, alignGain: 2, alignYaw: 0.4 }),
+  full: CLASSIC_TOUCH_HELP,
+});
+export const CLASSIC_TOUCH_HELP_ORDER = Object.freeze(['off', 'light', 'full']);
+export const CLASSIC_TOUCH_HELP_LABELS = Object.freeze({ full: 'Full', light: 'Light', off: 'Off' });
+export const DEFAULT_CLASSIC_TOUCH_HELP = 'light';
+export const CLASSIC_TOUCH_HELP_STORAGE_KEY = 'cc-kart-steer-help';
+export const normalizeClassicTouchHelp = (value) =>
+  CLASSIC_TOUCH_HELP_ORDER.includes(value) ? value : DEFAULT_CLASSIC_TOUCH_HELP;
+export const nextClassicTouchHelp = (value) =>
+  CLASSIC_TOUCH_HELP_ORDER[(CLASSIC_TOUCH_HELP_ORDER.indexOf(normalizeClassicTouchHelp(value)) + 1) % CLASSIC_TOUCH_HELP_ORDER.length];
+
+// Heading change in rad/s to ADD to body.heading. heading and roadHeading are
+// atan2(x, z) angles; distance is the signed distance off the centreline and
+// normal the road's sideways unit vector there (projectToSpline's); limit is
+// how far the kart's centre can go before it touches the barrier.
+export const classicTouchHelpYaw = ({
+  distance = 0, heading = 0, limit = Infinity, normal = { x: 0, z: 0 }, roadHeading = 0, stick = 0, tune = CLASSIC_TOUCH_HELP,
+} = {}) => {
+  const error = wrapAngle(roadHeading - heading);
+  const turn = Math.abs(clamp(stick, -1, 1)) ** CLASSIC.steerExponent;
+  const alignWeight = 1 - clamp(turn / tune.fadeTurn, 0, 1);
+  const align = clamp(error * tune.alignGain, -tune.alignYaw, tune.alignYaw) * alignWeight;
+  let guard = 0;
+  if (Number.isFinite(limit) && limit > 0) {
+    const side = Math.sign(distance) || 1;
+    const near = clamp((Math.abs(distance) / limit - tune.wallFrom) / (1 - tune.wallFrom), 0, 1);
+    const into = (Math.sin(heading) * normal.x + Math.cos(heading) * normal.z) * side;
+    const weight = near * clamp(into / tune.wallInto, 0, 1);
+    guard = clamp(error * tune.wallGain, -tune.wallYaw, tune.wallYaw) * weight;
+  }
+  return Math.abs(guard) > Math.abs(align) ? guard : align;
+};
+
 // Which surface the kart's centre is on, from its signed distance off the
 // centreline and the road's half-width there.
 export const classicSurfaceAt = (distance, roadHalfWidth) => {

@@ -2126,6 +2126,10 @@
   z-index: 4;
 }
 
+.three-kart-race__steer-help {
+  top: calc(146px + env(safe-area-inset-top, 0px));
+}
+
 /* Flick-drift engaged: the ring + puck go gold until the thumb lifts. */
 .three-kart-race__steer-indicator--drifting {
   border-color: rgba(255, 211, 79, 0.6);
