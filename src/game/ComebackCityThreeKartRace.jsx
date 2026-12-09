@@ -212,7 +212,10 @@ import {
 import { buildBarrierKit } from './race/render/barrierKit.js';
 import { perfToggleAvailable, readPerfProbePref, setPerfProbe } from './race/perfToggle.js';
 import { DEBUG_HOOKS, PERF_READOUT } from './race/storeBuild.js';
-import { smoothTiltAxis, tiltAxis, tiltRoll, tiltSide } from './race/tiltSteer.js';
+import { smoothTiltAxis, TILT_LOCK_DEG, tiltAxis, tiltRoll, tiltSide } from './race/tiltSteer.js';
+import {
+  nextSteerSensitivity, normalizeSteerSensitivity, STEER_SENSITIVITY_STORAGE_KEY, steerSensitivityTune, thumbTurn,
+} from './race/steerSensitivity.js';
 import { createFlickDetector } from './race/touchFlick.js';
 import { hapticForCue, hapticImpact } from './race/haptics.js';
 import { createRaceJuice } from './race/juice.js';
@@ -10487,6 +10490,33 @@ export const ComebackCityThreeKartRace = ({
       return false;
     }
   });
+  // What tilt is really doing, for the button: 'wait' until the first motion
+  // reading, 'live' once they arrive, 'silent' if none came. The owner had
+  // "Tilt on" showing with no steering and nothing to say why (2026-12-08);
+  // the app wrapper answers the motion permission itself, so no iOS box
+  // appears either way. Test builds add the wheel angle and steer value.
+  const [tiltReadout, setTiltReadout] = useState({ state: 'wait', text: '' });
+  // Touch steering sensitivity (race/steerSensitivity.js), picked mid-race.
+  const [steerSensitivity, setSteerSensitivity] = useState(() => {
+    try {
+      return normalizeSteerSensitivity(typeof window !== 'undefined' ? window.localStorage?.getItem(STEER_SENSITIVITY_STORAGE_KEY) : null);
+    } catch {
+      return normalizeSteerSensitivity(null);
+    }
+  });
+  const steerSensitivityRef = useRef(steerSensitivity);
+  steerSensitivityRef.current = steerSensitivity;
+  const cycleSteerSensitivity = () => {
+    setSteerSensitivity((value) => {
+      const next = nextSteerSensitivity(value);
+      try {
+        window.localStorage?.setItem(STEER_SENSITIVITY_STORAGE_KEY, next);
+      } catch {
+        /* private mode */
+      }
+      return next;
+    });
+  };
   const toggleTilt = async () => {
     if (!tiltEnabled && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
       try {
@@ -10558,10 +10588,16 @@ export const ComebackCityThreeKartRace = ({
     let events = 0;
     let logAt = 0;
     let side = 0;
+    let shownAt = 0;
+    setTiltReadout({ state: 'wait', text: '' });
     const onOrientation = (event) => {
       events += 1;
       if (joystickStateRef.current.active) {
         smoothed = null; // an active drag always wins; start fresh after it
+        if (performance.now() - shownAt > 500) {
+          shownAt = performance.now();
+          setTiltReadout({ state: 'live', text: DEBUG_HOOKS ? 'thumb' : '' });
+        }
         return;
       }
       // Which way round the phone is held comes from gravity (tiltSide);
@@ -10573,11 +10609,16 @@ export const ComebackCityThreeKartRace = ({
       const now = performance.now();
       // Classic squares the stick; tilt has its own curve, so it asks for
       // the turn itself (classicStickForTurn has the numbers).
-      const turn = tiltAxis(roll);
+      const sensitivity = steerSensitivityTune(steerSensitivityRef.current);
+      const turn = tiltAxis(roll, { lock: TILT_LOCK_DEG * sensitivity.reach }) * sensitivity.cap;
       const stick = isClassicHandling(resolvedHandlingRef.current) ? classicStickForTurn(turn) : turn;
       smoothed = smoothTiltAxis(smoothed, stick, now - lastAt);
       lastAt = now;
       inputRef.current = { ...inputRef.current, steerAxis: smoothed };
+      if (now - shownAt > 500) {
+        shownAt = now;
+        setTiltReadout({ state: 'live', text: DEBUG_HOOKS ? `${roll.toFixed(0)}° ${turn.toFixed(2)}` : '' });
+      }
       // Test builds only: one line a second to the device console, so a
       // phone report ("tilt does nothing") can be read as numbers.
       if (DEBUG_HOOKS && now - logAt > 1000) {
@@ -10615,11 +10656,11 @@ export const ComebackCityThreeKartRace = ({
       window.addEventListener('touchend', askOnTouch, true);
       window.addEventListener('click', askOnTouch, true);
     }
-    const silentCheck = DEBUG_HOOKS
-      ? window.setInterval(() => {
-          if (events === 0) console.log(`[tilt] on, but no motion readings yet (permission ${tiltMotionGranted ? 'granted' : needsAsk ? 'not asked this launch' : 'not needed'})`);
-        }, 3000)
-      : 0;
+    const silentCheck = window.setInterval(() => {
+      if (events !== 0) return;
+      setTiltReadout({ state: 'silent', text: '' });
+      if (DEBUG_HOOKS) console.log(`[tilt] on, but no motion readings yet (permission ${tiltMotionGranted ? 'granted' : needsAsk ? 'not asked this launch' : 'not needed'})`);
+    }, 3000);
     if (DEBUG_HOOKS) console.log(`[tilt] enabled; needs permission ask: ${needsAsk}`);
     return () => {
       window.removeEventListener('deviceorientation', onOrientation);
@@ -14718,13 +14759,14 @@ export const ComebackCityThreeKartRace = ({
       setTouchDrift('flick', true);
       steerIndicatorRef.current?.classList.add('three-kart-race__steer-indicator--drifting');
     }
-    const drag = clamp((horizontal - originHorizontal) / JOYSTICK_RANGE_PX, -1, 1);
+    const { drag, turn } = thumbTurn(horizontal - originHorizontal, {
+      curve: JOYSTICK_CURVE, rangePx: JOYSTICK_RANGE_PX, sensitivity: steerSensitivityRef.current,
+    });
     // Classic squares the stick, and the thumb has its own curve: together
     // half a drag asked for a sixth of the turn and the rest arrived all at
     // once (owner 2026-12-07, Retro and Classic Mix: "Too weak, then
     // sudden"). Like tilt, the thumb now asks Classic for the share of the
     // turn its own curve gives: half a drag is about 40%.
-    const turn = Math.sign(drag) * Math.pow(Math.abs(drag), JOYSTICK_CURVE);
     const axis = isClassicHandling(resolvedHandlingRef.current) ? classicStickForTurn(turn) : turn;
     // The puck shows the thumb's travel, not the curved steer value.
     inputRef.current = { ...inputRef.current, steerAxis: axis };
@@ -15305,7 +15347,16 @@ export const ComebackCityThreeKartRace = ({
             onClick={toggleTilt}
             type="button"
           >
-            Tilt {tiltEnabled ? 'on' : 'off'}
+            {!tiltEnabled ? 'Tilt off' : tiltReadout.state === 'silent' ? 'Tilt: no signal' : `Tilt on${tiltReadout.text ? ` ${tiltReadout.text}` : ''}`}
+          </button>
+          <button
+            aria-label={`Steering sensitivity: ${steerSensitivityTune(steerSensitivity).label}. Tap to change.`}
+            className="three-kart-race__steer-sens"
+            data-testid="race-touch-steer-sensitivity"
+            onClick={cycleSteerSensitivity}
+            type="button"
+          >
+            Steer {steerSensitivityTune(steerSensitivity).label}
           </button>
           <div aria-label="Race touch controls" className="three-kart-race__touch three-kart-race__touch--cluster">
             <button

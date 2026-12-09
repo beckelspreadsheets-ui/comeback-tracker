@@ -66,14 +66,17 @@ try {
   }
   browser = await chromium.launch({ args: chromiumGlArgs() });
 
-  const openRace = async ({ handling = 'assisted', savedTilt = false, iosPermission = false } = {}) => {
+  // The steer numbers checked below are the High sensitivity level (the reach
+  // before the setting existed); pass sensitivity: null for a fresh install.
+  const openRace = async ({ handling = 'assisted', savedTilt = false, iosPermission = false, sensitivity = 'high' } = {}) => {
     const context = await browser.newContext({ hasTouch: true, viewport: { width: 932, height: 430 } });
     await context.addInitScript(
-      ({ savedTilt: saved, iosPermission: ios }) => {
+      ({ savedTilt: saved, iosPermission: ios, sensitivity: level }) => {
         Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
         try {
           window.localStorage.setItem('cc-kart-intro-seen', '1');
           if (saved) window.localStorage.setItem('cc-kart-tilt', '1');
+          if (level && !window.localStorage.getItem('cc-kart-steer-sensitivity')) window.localStorage.setItem('cc-kart-steer-sensitivity', level);
         } catch {}
         if (ios) {
           window.__motionAsks = 0;
@@ -83,7 +86,7 @@ try {
           };
         }
       },
-      { iosPermission, savedTilt }
+      { iosPermission, savedTilt, sensitivity }
     );
     const page = await context.newPage();
     const pageErrors = [];
@@ -287,6 +290,53 @@ try {
     check('a deliberate flick starts a drift', flick.drifted, JSON.stringify(flick));
     check('and the drift ends when the thumb lifts', !flick.after);
     check('no page errors (thumb stick)', pageErrors.length === 0, pageErrors.join(' | '));
+    await context.close();
+  }
+
+  // Steering sensitivity: a fresh install starts on Low, the pill cycles
+  // Low, Med, High and the choice is saved.
+  {
+    const { context, page, pageErrors } = await openRace({ sensitivity: null });
+    const pill = () => page.evaluate(() => document.querySelector('[data-testid="race-touch-steer-sensitivity"]')?.textContent.trim());
+    const tap = () => page.evaluate(() => document.querySelector('[data-testid="race-touch-steer-sensitivity"]').click());
+    check('a fresh install starts on Steer Low', (await pill()) === 'Steer Low', await pill());
+    const steerAfterDrag = () =>
+      page.evaluate(async () => {
+        const zone = document.querySelector('[data-testid="race-touch-joystick"]');
+        const box = zone.getBoundingClientRect();
+        const y = box.top + box.height / 2;
+        const x0 = box.left + box.width / 2;
+        const at = (type, x) => zone.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, isPrimary: true, pointerId: 31, pointerType: 'touch' }));
+        at('pointerdown', x0);
+        for (let i = 1; i <= 12; i += 1) {
+          at('pointermove', x0 + i * 8);
+          await new Promise((resolve) => setTimeout(resolve, 30));
+        }
+        const until = performance.now() + 700;
+        while (performance.now() < until) {
+          at('pointermove', x0 + 96);
+          await new Promise((resolve) => setTimeout(resolve, 16));
+        }
+        const steer = window.__comebackCityKartTelemetry.steer;
+        at('pointerup', x0 + 96);
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        return steer;
+      });
+    await page.waitForFunction(() => (window.__comebackCityKartTelemetry?.speed ?? 0) > 40, null, { timeout: 30000 });
+    const low = await steerAfterDrag();
+    check('Low: the old full-lock drag asks for under half the steer', low > 0.2 && low < 0.5, `steer ${low}`);
+    await tap();
+    check('a tap moves it to Steer Med', (await pill()) === 'Steer Med', await pill());
+    const medium = await steerAfterDrag();
+    check('Med steers more than Low from the same drag', medium > low + 0.1 && medium < 0.8, `steer ${medium}`);
+    await tap();
+    check('another tap moves it to Steer High', (await pill()) === 'Steer High', await pill());
+    const high = await steerAfterDrag();
+    check('High: the same drag is full lock', high > 0.95, `steer ${high}`);
+    check('the choice is saved', (await page.evaluate(() => window.localStorage.getItem('cc-kart-steer-sensitivity'))) === 'high');
+    await tap();
+    check('and a third tap wraps back to Steer Low', (await pill()) === 'Steer Low', await pill());
+    check('no page errors (steer sensitivity)', pageErrors.length === 0, pageErrors.join(' | '));
     await context.close();
   }
 } catch (error) {
