@@ -49,6 +49,7 @@
     "test:kart:context-loss": "node scripts/test-kart-context-loss.mjs",
     "test:kart:soak": "node scripts/test-kart-race-soak.mjs",
     "probe:touch-thumb": "node scripts/probe-touch-thumb.mjs",
+    "probe:touch-thumb:live": "node scripts/probe-touch-thumb-live.mjs",
     "test:kart:touch-controls": "node scripts/test-kart-touch-controls.mjs",
     "test:kart:time-trial": "node scripts/test-kart-time-trial.mjs",
     "generate:staff-ghosts": "node scripts/generate-staff-ghosts.mjs",
