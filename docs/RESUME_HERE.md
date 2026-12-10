@@ -1,5 +1,111 @@
 # RESUME HERE — Penguin Kart game
 
+## 2026-12-09 — phone steering: Classic was unplayable on touch; steering help, tested with simulated thumbs and audited three times
+
+**Read this before touching steering again.** The owner played Classic Mix
+on the iPhone on 2026-12-08 and it was unplayable: "still SUPER hard to be
+able to handle it tilt didnt seem to work and turning turns you way too
+fast", then, after a sensitivity pill, "you just hit the sides non stop as
+you turn ... we went from way too easy to way too hard". When a first
+steering help was offered minutes later: **"I feel like you keep fixing this
+too fast instead of testing it and making sure it relates to other phone
+games"**, and then "lets make checks, audit them before i keep trying on
+mobile". So: no phone install of a steering change without the checks below.
+
+**The owner has NOT tried any version of the steering help.** The phone has
+the build of `8d65074a` (first version of the help; installed 2026-12-08,
+free-account profile expires 2026-12-15). The current code is newer and has
+not been installed. A new install needs the trust step on the phone if iOS
+refuses to launch (Settings > General > VPN & Device Management > Apple
+Development row > Trust; the phone must be online).
+
+### Why it was unplayable
+
+Retro and Classic Mix are a free kart: it turns for as long as any steer is
+left and nothing points it back down the road. On touch the throttle is
+always down and a thumb or a tilted phone has no centre. Mario Kart Tour,
+KartRider and Beach Buggy Racing 2 all auto-accelerate too, and all pair it
+with steering assistance (MKT: always some, strength adjustable; KartRider:
+auto-steer to the centre). Ours had the auto-throttle and none.
+
+### What is in the code now
+
+- **Help pill** (Retro / Classic Mix on touch): Light (default) / Full / Off,
+  saved in `cc-kart-steer-help`. `classicTouchHelpYaw` in
+  `src/game/race/classicHandling.js`:
+  lining up with the road when the steer is eased off; a wall guard; a
+  **leash** (the nose cannot be steered more than ~28 degrees off the road's
+  direction); a **swing back** when well off line (tops up the player's own
+  steer, never adds to it); on Full only, a lean back to the middle on
+  straights. In a power slide only a slide guard runs (it opens the arc; it
+  does not stop a slide held into a wall).
+- **Steer pill**: Low / Med / High thumb and tilt reach, default **Med**,
+  saved in `cc-kart-steer-sensitivity`.
+- **Tilt pill** says "Tilt: no signal" if no motion reading ever arrives;
+  test builds show the wheel angle and steer. The app wrapper grants motion
+  access itself, so iOS shows no permission box; that is normal.
+- Flick-to-drift is judged in thumb travel from where the thumb landed, at
+  the High reach, so a quick steer is not a flick on any level. A deliberate
+  flick on Med now needs 67 px at 2.0 px/ms (was 48 px at 1.4).
+
+### The checks (run all of them before any steering change goes to the phone)
+
+- `npm run probe:touch-thumb` / gate `scripts/test-kart-touch-thumb.mjs` (in
+  `test:kart:regressions`): headless Classic model, four tracks, driven by a
+  wobbly thumb (looks 0.8 s ahead, reacts 0.3 s late), a careful one, a
+  **jabbing** one (full lock or nothing), nobody, and a competent driver.
+- `npm run build:kart && npm run probe:touch-thumb:live`: the same drivers in
+  the real built game through pointer / motion events (`--only=`, `--trace`).
+  About 30 minutes for the whole matrix. No assertions; read the rows.
+- Unit checks in `scripts/test-classic-handling.mjs` ("touch steering help")
+  and `scripts/test-kart-steer-sensitivity.mjs` (flick scaling).
+
+Measured, per lap, Classic at 100cc:
+
+| | Off | Light | Full |
+|---|---|---|---|
+| Wobbly thumb, wall hits (headless) | 43-68 | 3-4 | 2-4 |
+| Jabbing thumb, wall hits (headless) | 120+, no finish | 1-3 | 1-2 |
+| Wobbly thumb, real game | 60-67 | 3-5 | 2-3 |
+| Jabbing thumb, real game | 95-101 | 3-5 | not run |
+| Tilt, real game | 59-77 | 4-5 | not run |
+| Kart nobody steers, lap | 97-114 s | 74-96 s | 51-54 s |
+
+The first version of the help (`8d65074a`, what is on the phone) took 13-53
+wall hits a lap from the jabbing thumb in the real game. The leash and swing
+back are what fixed that.
+
+### What three audits found, and what is still true
+
+Fixed: accidental flick-drifts on Low; a false drift when the sensitivity is
+changed mid-drag; a cliff where a light steer back turned the kart less than
+half as fast as no steer; the Tilt readout re-rendering twice a second; a
+lean to the middle that made Light drive itself (the gate caught it).
+
+**Still true, by design or unfixed:**
+- Light is forgiving of the WRONG input too: a driver jabbing at random still
+  laps in 62-69 s against ~54 s. Only a kart with no input at all does badly.
+- **Full drives itself** (an unsteered kart laps as fast as a driven one).
+- Light is worth time to a competent driver: 2.1 s a lap on Comeback City,
+  1.0 s on Penguin Village, under 0.7 s on the others. Helped and unhelped
+  runs share records and ghosts.
+- A driver that never brakes still takes 2-4 hard wall hits a lap, and Light
+  scrapes the wall 0.2-1.6 s a lap.
+- The models are a delayed controller, not a person. Neither drifts, and the
+  headless one has no rivals or items. The unhelped numbers swing a lot with
+  the assumed reaction time (21 hits at 0.2 s, 112 at 0.4 s); the helped
+  ones do not. Only Comeback City was run live.
+- Simulated only, NOT built: press-left/right steering (looked worse on this
+  model) and slowing near walls (a small gain, only on top of the help).
+
+### Next
+
+1. Owner tries Classic Mix on the phone with Help Light / Steer Med, thumb
+   then tilt, and says how it felt. Ask first, warn about the codesign
+   keychain prompt, fresh yes for the install.
+2. From that: is Light too easy or still too hard; should Full exist; should
+   helped times have their own records.
+
 ## 2026-12-08 — time trial medals, rival drivers, Halving Canyon merged as preview
 
 Battery **19/19** on `7223ba4b` (desktop Chromium; the new gate is
