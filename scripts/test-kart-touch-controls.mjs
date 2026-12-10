@@ -293,13 +293,13 @@ try {
     await context.close();
   }
 
-  // Steering sensitivity: a fresh install starts on Low, the pill cycles
-  // Low, Med, High and the choice is saved.
+  // Steering sensitivity: a fresh install starts on Med, the pill cycles
+  // Med, High, Low and the choice is saved.
   {
     const { context, page, pageErrors } = await openRace({ sensitivity: null });
     const pill = () => page.evaluate(() => document.querySelector('[data-testid="race-touch-steer-sensitivity"]')?.textContent.trim());
     const tap = () => page.evaluate(() => document.querySelector('[data-testid="race-touch-steer-sensitivity"]').click());
-    check('a fresh install starts on Steer Low', (await pill()) === 'Steer Low', await pill());
+    check('a fresh install starts on Steer Med', (await pill()) === 'Steer Med', await pill());
     const steerAfterDrag = () =>
       page.evaluate(async () => {
         const zone = document.querySelector('[data-testid="race-touch-joystick"]');
@@ -323,19 +323,19 @@ try {
         return steer;
       });
     await page.waitForFunction(() => (window.__comebackCityKartTelemetry?.speed ?? 0) > 40, null, { timeout: 30000 });
-    const low = await steerAfterDrag();
-    check('Low: the old full-lock drag asks for under half the steer', low > 0.2 && low < 0.5, `steer ${low}`);
-    await tap();
-    check('a tap moves it to Steer Med', (await pill()) === 'Steer Med', await pill());
     const medium = await steerAfterDrag();
-    check('Med steers more than Low from the same drag', medium > low + 0.1 && medium < 0.8, `steer ${medium}`);
+    check('Med: the High full-lock drag asks for part of the steer', medium > 0.5 && medium < 0.8, `steer ${medium}`);
     await tap();
-    check('another tap moves it to Steer High', (await pill()) === 'Steer High', await pill());
+    check('a tap moves it to Steer High', (await pill()) === 'Steer High', await pill());
     const high = await steerAfterDrag();
     check('High: the same drag is full lock', high > 0.95, `steer ${high}`);
     check('the choice is saved', (await page.evaluate(() => window.localStorage.getItem('cc-kart-steer-sensitivity'))) === 'high');
     await tap();
-    check('and a third tap wraps back to Steer Low', (await pill()) === 'Steer Low', await pill());
+    check('another tap wraps to Steer Low', (await pill()) === 'Steer Low', await pill());
+    const low = await steerAfterDrag();
+    check('Low: the same drag asks for under half the steer', low > 0.2 && low < 0.5, `steer ${low}`);
+    await tap();
+    check('and a third tap is back on Steer Med', (await pill()) === 'Steer Med', await pill());
     check('Assisted shows no steering help pill', (await page.evaluate(() => document.querySelector('[data-testid="race-touch-steer-help"]'))) === null);
     check('no page errors (steer sensitivity)', pageErrors.length === 0, pageErrors.join(' | '));
     await context.close();

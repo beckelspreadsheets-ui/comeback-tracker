@@ -15,7 +15,13 @@ export const STEER_SENSITIVITY = {
   high: { cap: 1, label: 'High', reach: 1 },
 };
 export const STEER_SENSITIVITY_ORDER = ['low', 'medium', 'high'];
-export const DEFAULT_STEER_SENSITIVITY = 'low';
+// Medium since 2026-12-09. Low was the first default, picked before the
+// steering help existed. With the help on, the live jabbing-thumb runs (which
+// use each level's full reach) took 1-3 wall hits a lap on every level, so
+// Low no longer buys safety; it also cut tilt to a third (30 degrees of wheel
+// asked for 37% of the turn). The wobbly live driver only moves its thumb
+// 90 px, so its runs do not compare the levels fairly.
+export const DEFAULT_STEER_SENSITIVITY = 'medium';
 export const STEER_SENSITIVITY_STORAGE_KEY = 'cc-kart-steer-sensitivity';
 
 export const normalizeSteerSensitivity = (value) =>

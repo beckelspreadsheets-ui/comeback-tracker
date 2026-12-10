@@ -89,7 +89,7 @@ import { gapToGhost, pickTarget, staffCellFor, staffGhostsFrom, timeTrialOutcome
 import { GhostGapPlate, LapSplitLine, TimeTrialResult, timeTrialBadgeTier } from './race/TimeTrialHud.jsx';
 import { DEFAULT_TRACK_KEY, isKnownTrackKey, trackByKey } from './race/tracks/index.js';
 import { DEFAULT_PROJECTION_WINDOW, projectToSpline as projectPointToSpline } from './race/splineProjection.js';
-import { createFreeBody, stepFreeBody } from './race/freeBodyKart.js';
+import { createFreeBody, headingErrorTo, stepFreeBody } from './race/freeBodyKart.js';
 import { autoplayApexLane, classicAutoplayInput, freeBodyAutoplayInput } from './race/autoplayDriver.js';
 import {
   CLASSIC,
@@ -97,6 +97,7 @@ import {
   classicSlipStep,
   classicSpeedStep,
   classicSurfaceAt,
+  classicTouchHelpSlideSteer,
   classicTouchHelpYaw,
   classicWallStep,
   CLASSIC_TOUCH_HELP_LABELS,
@@ -278,9 +279,10 @@ import './comebackCityThreeKartRace.css';
 let tiltMotionGranted = false;
 // Touch steering help in Retro / Classic Mix (classicHandling.js). Touch
 // sessions use the player's saved level; ?steerHelp=off|light|full forces a
-// level on any input, for tests.
+// level on any input. Not in the App Store build (DEBUG_HOOKS is off there);
+// the web build keeps it, like the other QA parameters.
 const STEER_HELP_PARAM = (() => {
-  const value = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('steerHelp') : null;
+  const value = DEBUG_HOOKS && typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('steerHelp') : null;
   return CLASSIC_TOUCH_HELP_ORDER.includes(value) ? value : null;
 })();
 
@@ -10145,6 +10147,7 @@ const publishTelemetry = (
     handling: race.handling,
     classicWallHits: race.classic ? race.classic.wallHits : 0,
     classicHelpYaw: race.classic ? Number((race.classic.helpYaw || 0).toFixed(3)) : 0,
+    thumbAim: runtimeStats.thumbAim == null ? null : Number(runtimeStats.thumbAim.toFixed(4)),
     classicTurbos: race.classic ? race.classic.turbos : 0,
     classicBackfires: race.classic ? race.classic.backfires : 0,
     classicSaves: race.classic ? race.classic.saves : 0,
@@ -10625,14 +10628,18 @@ export const ComebackCityThreeKartRace = ({
     let logAt = 0;
     let side = 0;
     let shownAt = 0;
-    setTiltReadout({ state: 'wait', text: '' });
+    const showTilt = (state, text) =>
+      setTiltReadout((current) => (current.state === state && current.text === text ? current : { state, text }));
+    showTilt('wait', '');
     const onOrientation = (event) => {
+      // Some browsers fire one empty event with no sensor behind it.
+      if (event.beta == null && event.gamma == null) return;
       events += 1;
       if (joystickStateRef.current.active) {
         smoothed = null; // an active drag always wins; start fresh after it
         if (performance.now() - shownAt > 500) {
           shownAt = performance.now();
-          setTiltReadout({ state: 'live', text: DEBUG_HOOKS ? 'thumb' : '' });
+          showTilt('live', DEBUG_HOOKS ? 'thumb' : '');
         }
         return;
       }
@@ -10653,7 +10660,7 @@ export const ComebackCityThreeKartRace = ({
       inputRef.current = { ...inputRef.current, steerAxis: smoothed };
       if (now - shownAt > 500) {
         shownAt = now;
-        setTiltReadout({ state: 'live', text: DEBUG_HOOKS ? `${roll.toFixed(0)}° ${turn.toFixed(2)}` : '' });
+        showTilt('live', DEBUG_HOOKS ? `${roll.toFixed(0)}° ${turn.toFixed(2)}` : '');
       }
       // Test builds only: one line a second to the device console, so a
       // phone report ("tilt does nothing") can be read as numbers.
@@ -10693,8 +10700,11 @@ export const ComebackCityThreeKartRace = ({
       window.addEventListener('click', askOnTouch, true);
     }
     const silentCheck = window.setInterval(() => {
+      // Only when no reading has EVER arrived. Some browsers send readings
+      // only when the phone moves, so a phone held still must not flip the
+      // pill to "no signal" while tilt is working.
       if (events !== 0) return;
-      setTiltReadout({ state: 'silent', text: '' });
+      showTilt('silent', '');
       if (DEBUG_HOOKS) console.log(`[tilt] on, but no motion readings yet (permission ${tiltMotionGranted ? 'granted' : needsAsk ? 'not asked this launch' : 'not needed'})`);
     }, 3000);
     if (DEBUG_HOOKS) console.log(`[tilt] enabled; needs permission ask: ${needsAsk}`);
@@ -12249,27 +12259,45 @@ export const ComebackCityThreeKartRace = ({
             // consuming exactly the two numbers it always has.
             if (classic) {
               classic.helpYaw = 0;
+              let helpedSteer = race.steer;
               const helpTune =
                 CLASSIC_TOUCH_HELP_LEVELS[STEER_HELP_PARAM ?? (input.autoThrottle ? steerHelpRef.current : 'off')];
-              if (helpTune && !race.drift && !airState.airborne && !spinning && race.speed > 20) {
+              if (helpTune && !airState.airborne && !spinning && race.speed > 20) {
                 const here = engine.sampler.projectToSpline(race.freeBody.x, race.freeBody.z, race.progress);
-                const ahead = engine.sampler.pointAt(
-                  (here.progress + (race.speed * helpTune.lookAhead) / engine.sampler.length) % 1,
-                  0
-                ).tangent;
                 const barrier = engine.sampler.barrierOffsetAt
                   ? engine.sampler.barrierOffsetAt(here.progress)
                   : engine.sampler.widthAt(here.progress) * 0.44 + 12;
-                classic.helpYaw = classicTouchHelpYaw({
-                  distance: here.distance,
-                  heading: race.freeBody.heading,
-                  limit: barrier - CLASSIC.kartHalfWidth,
-                  normal: here.normal,
-                  roadHeading: Math.atan2(ahead.x, ahead.z),
-                  stick: race.steer,
-                  tune: helpTune,
-                });
-                race.freeBody.heading += classic.helpYaw * dt;
+                const limit = barrier - CLASSIC.kartHalfWidth;
+                if (race.drift) {
+                  // In a power slide the nose does not steer the kart, so the
+                  // guard works on the stick along the slide instead.
+                  const velocity = classicWorldVelocity(race.freeBody, race.speed);
+                  helpedSteer = classicTouchHelpSlideSteer({
+                    distance: here.distance,
+                    limit,
+                    normal: here.normal,
+                    stick: race.steer,
+                    travel: Math.atan2(velocity.x, velocity.z),
+                    tune: helpTune,
+                  });
+                } else {
+                  const ahead = engine.sampler.pointAt(
+                    (here.progress + (race.speed * helpTune.lookAhead) / engine.sampler.length) % 1,
+                    0
+                  ).tangent;
+                  classic.helpYaw = classicTouchHelpYaw({
+                    distance: here.distance,
+                    heading: race.freeBody.heading,
+                    limit,
+                    normal: here.normal,
+                    roadHeading: Math.atan2(ahead.x, ahead.z),
+                    roadHeadingHere: Math.atan2(here.tangent.x, here.tangent.z),
+                    speed: race.speed,
+                    stick: race.steer,
+                    tune: helpTune,
+                  });
+                  race.freeBody.heading += classic.helpYaw * dt;
+                }
               }
               const moved = stepClassicBody(race.freeBody, {
                 authority: airState.airborne ? 0 : spinning ? 0.12 : 1,
@@ -12278,7 +12306,7 @@ export const ComebackCityThreeKartRace = ({
                 handling: playerKart.stats.handling,
                 slideDir: race.drift ? driftState.direction : 0,
                 speed: race.speed,
-                steer: race.steer,
+                steer: helpedSteer,
               });
               race.speed = moved.speed;
               classic.slip = moved.slip;
@@ -14505,6 +14533,20 @@ export const ComebackCityThreeKartRace = ({
       // one-shot cues fire off state transitions (see kartAudio.js).
       audioRef.current?.updateFrame({ driftState: race.driftState, race });
       publishTelemetry(race, fpsEstimate, engine.propCount, mode, characterKey, kartKey, trackKey, {
+        // Not in the App Store build: how far off the kart's nose is from the road
+        // centre 0.8 s ahead, in radians. It is what a person steers by, and
+        // what the live clumsy-thumb probe (scripts/probe-touch-thumb-live.mjs)
+        // steers by through real touch events.
+        thumbAim:
+          DEBUG_HOOKS && race.freeBody
+            ? (() => {
+                const target = engine.sampler.pointAt(
+                  (race.progress + (0.8 * Math.max(race.speed, 80)) / engine.sampler.length) % 1,
+                  0
+                ).point;
+                return headingErrorTo(race.freeBody.heading, target.x - race.freeBody.x, target.z - race.freeBody.z);
+              })()
+            : null,
         audioMuted: audioRef.current?.isMuted() ?? null,
         audioRunning: audioRef.current?.isRunning() ?? false,
         // Sample-path proof. audioRunning only says a context exists — these
@@ -14788,8 +14830,17 @@ export const ComebackCityThreeKartRace = ({
     joystickStateRef.current = {
       active: true, flicked: false, lastT: now, lastX: event.clientX, lastY: event.clientY, maxDist: 0,
       originX: event.clientX, originY: event.clientY, pointerId: event.pointerId, startT: now,
+      // Latched for the whole drag (see the flick note below).
+      flickReach: steerSensitivityTune(steerSensitivityRef.current).reach,
     };
-    flickDetectorRef.current.reset(now, softLandscapeRef.current ? event.clientY : event.clientX);
+    // The flick is judged in thumb travel at the High reach: on Low the thumb
+    // goes 1.8x as far for the same steer, and an ordinary quick steer to full
+    // lock (173 px in a tenth of a second) read as a flick and threw the kart
+    // into a slide (audit 2026-12-09).
+    // Travel from where the thumb landed, not the screen position: scaling
+    // the position itself made a sensitivity change mid-drag look like a jump
+    // of the thumb, and that jump read as a flick (code audit 2026-12-09).
+    flickDetectorRef.current.reset(now, 0);
     const indicator = steerIndicatorRef.current;
     if (indicator) {
       const zone = event.currentTarget.getBoundingClientRect();
@@ -14812,7 +14863,7 @@ export const ComebackCityThreeKartRace = ({
     stick.lastY = event.clientY;
     stick.lastT = now;
     stick.maxDist = Math.max(stick.maxDist, Math.hypot(event.clientX - stick.originX, event.clientY - stick.originY));
-    const flick = flickDetectorRef.current.push(now, horizontal);
+    const flick = flickDetectorRef.current.push(now, (horizontal - (softLandscapeRef.current ? stick.originY : stick.originX)) / stick.flickReach);
     if (!stick.flicked && flick) {
       stick.flicked = true;
       setTouchDrift('flick', true);

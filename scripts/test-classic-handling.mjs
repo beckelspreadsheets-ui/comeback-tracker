@@ -517,7 +517,7 @@ process.stdout.write('\ntilt in Classic\n');
 // with the thumb lifted must come back to the road's direction and stay off
 // the wall; without the help the same kart drives straight into it.
 {
-  const { CLASSIC, CLASSIC_TOUCH_HELP, classicTouchHelpYaw, stepClassicBody } = await import('../src/game/race/classicHandling.js');
+  const { CLASSIC, CLASSIC_TOUCH_HELP, CLASSIC_TOUCH_HELP_LEVELS, classicFullLockYaw, classicTouchHelpSlideSteer, classicTouchHelpYaw, stepClassicBody } = await import('../src/game/race/classicHandling.js');
   process.stdout.write('\ntouch steering help\n');
   const limit = 40;
   // Road along +z: projectToSpline's normal is (-tz, tx) = (-1, 0).
@@ -568,8 +568,84 @@ process.stdout.write('\ntilt in Classic\n');
   }
   // In the middle of the road with real steer on, the help does nothing.
   check(classicTouchHelpYaw({ distance: 0, heading: 0.4, limit, normal, roadHeading: 0, stick: 0.8 }) === 0, 'mid-road with the stick over, the help is silent');
-  check(Math.abs(classicTouchHelpYaw({ distance: 0, heading: 3, limit, normal, roadHeading: 0, stick: 0 })) <= CLASSIC_TOUCH_HELP.alignYaw + 1e-9, 'lining up never swings faster than its cap');
+  check(Math.abs(classicTouchHelpYaw({ distance: 0, heading: 3, limit, normal, roadHeading: 0, stick: 0 })) <= Math.max(CLASSIC_TOUCH_HELP.alignYaw, CLASSIC_TOUCH_HELP.recoverYaw) + 1e-9, 'lining up and the swing back never turn the nose faster than their caps');
   check(CLASSIC_TOUCH_HELP.alignYaw < CLASSIC.yawTop, 'the lining-up cap is under the full-lock turn, so corners are still driven');
+
+  // The leash: holding full lock on a straight road, the nose stops turning
+  // away from the road at leashTo. Without the help it keeps going round.
+  for (const level of ['light', 'full']) {
+    const tune = CLASSIC_TOUCH_HELP_LEVELS[level];
+    for (const stick of [1, -1]) {
+      const body = { heading: 0, lateralVel: 0, x: 0, z: 0 };
+      let most = 0;
+      for (let t = 0; t < 1.5; t += 1 / 60) {
+        body.x = 0; // mid-road throughout: the wall guard is not under test
+        body.heading += classicTouchHelpYaw({ distance: 0, heading: body.heading, limit, normal, roadHeading: 0, speed: 200, stick, tune }) / 60;
+        stepClassicBody(body, { dt: 1 / 60, speed: 200, steer: stick });
+        most = Math.max(most, Math.abs(body.heading));
+      }
+      check(most <= tune.leashTo + 0.02 && most > tune.leashFrom, `${level}: full lock held ${stick > 0 ? 'right' : 'left'} stops at the leash`, `${((most * 180) / Math.PI).toFixed(1)} degrees off the road, leash ${((tune.leashTo * 180) / Math.PI).toFixed(0)}`);
+    }
+  }
+  {
+    const body = { heading: 0, lateralVel: 0, x: 0, z: 0 };
+    for (let t = 0; t < 1.5; t += 1 / 60) stepClassicBody(body, { dt: 1 / 60, speed: 200, steer: 1 });
+    check(Math.abs(body.heading) > 1.5, 'without the help the same held lock turns the kart right round', `${((Math.abs(body.heading) * 180) / Math.PI).toFixed(0)} degrees`);
+  }
+  // Steering back toward the road is never taken away or added to: 25
+  // degrees off, mid-road, stick toward the road, the help is silent.
+  {
+    const probe = { heading: 0, lateralVel: 0, x: 0, z: 0 };
+    stepClassicBody(probe, { dt: 1 / 60, speed: 200, steer: 1 });
+    const back = probe.heading > 0 ? -1 : 1; // the stick sign that reduces a positive heading
+    const yaw = classicTouchHelpYaw({ distance: 0, heading: 25 * (Math.PI / 180), limit, normal, roadHeading: 0, speed: 200, stick: back * 0.8, tune: CLASSIC_TOUCH_HELP_LEVELS.light });
+    check(yaw === 0, 'steering back toward the road, the help adds nothing (no extra cornering power)', `${yaw}`);
+    const idle = classicTouchHelpYaw({ distance: 0, heading: 25 * (Math.PI / 180), limit, normal, roadHeading: 0, speed: 200, stick: 0, tune: CLASSIC_TOUCH_HELP_LEVELS.light });
+    check(idle < -0.4, 'thumb off and 25 degrees off the road, the nose swings back faster than lining up alone', `${idle.toFixed(2)} rad/s`);
+    // No cliff: as the player adds steer back toward the road, the total turn
+    // toward it (their own plus the help) never drops.
+    for (const level of ['light', 'full']) {
+      let last = -Infinity;
+      let worstDrop = 0;
+      for (let amount = 0; amount <= 1.0001; amount += 0.01) {
+        const help = classicTouchHelpYaw({ distance: 0, heading: 30 * (Math.PI / 180), limit, normal, roadHeading: 0, speed: 228, stick: back * amount, tune: CLASSIC_TOUCH_HELP_LEVELS[level] });
+        const total = -help + amount ** CLASSIC.steerExponent * classicFullLockYaw(228);
+        worstDrop = Math.max(worstDrop, last - total);
+        last = total;
+      }
+      check(worstDrop < 0.02, `${level}: steering back toward the road never turns the kart slower than a lighter steer did`, `largest drop ${worstDrop.toFixed(3)} rad/s`);
+    }
+  }
+  // The slide guard, driven for real: a power slide to each side, started
+  // half way out toward the wall on that side with the stick held into the
+  // slide. Unguarded it reaches the wall; guarded it ends up further from it.
+  {
+    const { classicWorldVelocity } = await import('../src/game/race/classicHandling.js');
+    for (const slideDir of [1, -1]) {
+      const run = (guarded) => {
+        // Find which x is this slide's side: slide a kart from the middle and see where it goes.
+        const probe = { heading: 0, lateralVel: 0, x: 0, z: 0 };
+        for (let t = 0; t < 0.5; t += 1 / 60) stepClassicBody(probe, { dt: 1 / 60, slideDir, speed: 200, steer: slideDir });
+        const sideX = Math.sign(probe.x);
+        const body = { heading: 0, lateralVel: 0, x: sideX * limit * 0.5, z: 0 };
+        let furthest = 0;
+        for (let t = 0; t < 1.2; t += 1 / 60) {
+          let steer = slideDir;
+          if (guarded) {
+            const velocity = classicWorldVelocity(body, 200);
+            steer = classicTouchHelpSlideSteer({ distance: body.x * normal.x, limit, normal, stick: steer, travel: Math.atan2(velocity.x, velocity.z) });
+          }
+          stepClassicBody(body, { dt: 1 / 60, slideDir, speed: 200, steer });
+          furthest = Math.max(furthest, (sideX * body.x) / limit);
+        }
+        return furthest;
+      };
+      const alone = run(false);
+      const guarded = run(true);
+      check(alone >= 1 && guarded < alone - 0.2, `a slide to the ${slideDir > 0 ? 'right' : 'left'} held into its wall: the guard opens the arc`, `furthest out ${guarded.toFixed(2)} of the way to the barrier, against ${alone.toFixed(2)} unguarded`);
+    }
+    check(classicTouchHelpSlideSteer({ distance: 0, limit, normal, stick: 1, travel: 0.3 }) === 1, 'mid-road the slide stick is the player\'s own');
+  }
 }
 
 process.stdout.write(`\n${failures ? `${failures} FAILURES` : 'PASS'}\n`);

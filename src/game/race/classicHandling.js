@@ -362,20 +362,70 @@ export const CLASSIC_TOUCH_HELP = Object.freeze({
   wallYaw: 2.6,
   // sin of the angle into the wall at which the guard is at full strength.
   wallInto: 0.15,
+  // THE LEASH. A thumb that jabs to full lock (all or nothing, the way a new
+  // player steers) swung the nose 30-40 degrees off the road in a third of a
+  // second, and lining up at alignYaw could not bring it back before the
+  // wall: in the real game, with Light help, a jabbing thumb still took
+  // 13-53 wall hits a lap (scripts/probe-touch-thumb-live.mjs, 2026-12-09).
+  // So the stick's turn AWAY from the road's direction fades out between
+  // leashFrom and leashTo radians off it: the nose cannot be steered further
+  // off the road than leashTo. Turning back toward the road is never touched.
+  leashFrom: 15 * (Math.PI / 180),
+  leashTo: 28 * (Math.PI / 180),
+  // THE SWING BACK. More than recoverFrom off the road's direction and not
+  // already steering back toward it, the nose swings back at up to recoverYaw
+  // (full by recoverFrom + recoverRamp). It only tops up a player who is
+  // steering the right way (their own turn counts toward recoverYaw), so the
+  // help never adds to a turn that is already quicker than that.
+  recoverFrom: 15 * (Math.PI / 180),
+  recoverRamp: 0.2,
+  recoverYaw: 1,
+  // THE WAY BACK TO THE MIDDLE. Lining up alone left the kart running along
+  // the barrier after a turn (audit 2026-12-09: 0.4 s of steer then thumb
+  // off, and it sat on the barrier line for the next 4 s). With the steer
+  // eased off, the direction it lines up to leans toward the centreline by
+  // up to centreLean radians, from centreFrom of the way out to the barrier
+  // and full by centreFull.
+  //
+  // Only on a straight. In a bend even a 2 degree lean was enough to carry a
+  // kart nobody is steering round the corner (its laps went from 74-94 s to
+  // 57-65 s: the game driving itself, which the thumb gate caught). So the
+  // lean fades out as the road ahead turns: gone once the road's direction
+  // a look-ahead away differs from here by centreBend radians.
+  centreFrom: 0.25,
+  centreFull: 0.75,
+  centreLean: 0.12,
+  centreBend: 0.05,
 });
 
 // How much help, picked by the player (Mario Kart Tour lets the strength of
-// its smart steering be set the same way). Measured with the clumsy-thumb
-// driver in scripts/probe-touch-thumb.mjs over all four tracks, per lap:
+// its smart steering be set the same way). Measured headless with the drivers
+// in scripts/probe-touch-thumb.mjs over all four tracks, per lap, and checked
+// by an independent audit over ~5,000 runs (other seeds, reaction times,
+// 50cc / 150cc, karts, boost speed):
 //
-//   off:   ~50 wall hits, ~93 s laps. What the owner had on the phone.
-//   light: ~6 wall hits, ~56 s laps; a kart nobody steers takes ~86 s with
-//          ~41 s of it on the wall, so the corners are still the player's.
-//   full:  ~3 wall hits, ~53 s laps; an unsteered kart still laps in ~63 s,
-//          which is close to driving itself.
+//   off:   43-68 hard wall hits for a wobbly thumb, 120+ and no finish for
+//          one that jabs. What the owner had on the phone.
+//   light: 2-5 wall hits wobbly, 1-3 jabbing, ~54 s laps. A kart nobody
+//          steers takes 74-96 s with ~45 s of it on the wall.
+//   full:  2-4 wall hits, ~52 s laps, and an unsteered kart laps in 51-54 s.
+//          Full drives itself. It is there for a player who wants that.
+//
+// WHAT LIGHT DOES NOT DO, so nobody reads more into it:
+//   - It is forgiving of the wrong input, not only the clumsy one: a driver
+//     jabbing full lock at random, ignoring the road, still laps in 62-69 s.
+//     The corners are not automatic, but they are cheap.
+//   - It is worth time to a driver who does not need it: the autoplay with
+//     brakes is 2.1 s a lap quicker on Comeback City with Light on, 1.0 s on
+//     Penguin Village, under 0.7 s on the other two (recoverYaw 0.6; at 1.0
+//     it was 3.4 s). Helped and unhelped runs share records.
+//   - A driver that never brakes still takes 2-4 hard hits a lap.
 export const CLASSIC_TOUCH_HELP_LEVELS = Object.freeze({
   off: null,
-  light: Object.freeze({ ...CLASSIC_TOUCH_HELP, alignGain: 2, alignYaw: 0.4 }),
+  // No lean to the middle on Light: with it a kart nobody steers stops
+  // grinding the barrier and laps in 55-66 s. A gentler swing back than
+  // Full: it is the part of the help a competent driver gains most from.
+  light: Object.freeze({ ...CLASSIC_TOUCH_HELP, alignGain: 2, alignYaw: 0.4, centreLean: 0, recoverYaw: 0.6 }),
   full: CLASSIC_TOUCH_HELP,
 });
 export const CLASSIC_TOUCH_HELP_ORDER = Object.freeze(['off', 'light', 'full']);
@@ -387,26 +437,72 @@ export const normalizeClassicTouchHelp = (value) =>
 export const nextClassicTouchHelp = (value) =>
   CLASSIC_TOUCH_HELP_ORDER[(CLASSIC_TOUCH_HELP_ORDER.indexOf(normalizeClassicTouchHelp(value)) + 1) % CLASSIC_TOUCH_HELP_ORDER.length];
 
-// Heading change in rad/s to ADD to body.heading. heading and roadHeading are
-// atan2(x, z) angles; distance is the signed distance off the centreline and
+// Heading change in rad/s to ADD to body.heading. heading, roadHeading (the
+// road's direction a look-ahead away) and roadHeadingHere (its direction at
+// the kart) are atan2(x, z) angles; distance is the signed distance off the centreline and
 // normal the road's sideways unit vector there (projectToSpline's); limit is
 // how far the kart's centre can go before it touches the barrier.
 export const classicTouchHelpYaw = ({
-  distance = 0, heading = 0, limit = Infinity, normal = { x: 0, z: 0 }, roadHeading = 0, stick = 0, tune = CLASSIC_TOUCH_HELP,
+  distance = 0, heading = 0, limit = Infinity, normal = { x: 0, z: 0 }, roadHeading = 0, roadHeadingHere = roadHeading, speed = 0, stick = 0,
+  tune = CLASSIC_TOUCH_HELP,
 } = {}) => {
   const error = wrapAngle(roadHeading - heading);
+  const off = Math.abs(error);
   const turn = Math.abs(clamp(stick, -1, 1)) ** CLASSIC.steerExponent;
   const alignWeight = 1 - clamp(turn / tune.fadeTurn, 0, 1);
-  const align = clamp(error * tune.alignGain, -tune.alignYaw, tune.alignYaw) * alignWeight;
+  const hasWall = Number.isFinite(limit) && limit > 0;
+  const side = Math.sign(distance) || 1;
+  // Lining up, leaning toward the middle when the kart is out wide. A
+  // positive distance is the player's right, and heading grows to the left.
+  const out = hasWall ? Math.abs(distance) / limit : 0;
+  const straight = 1 - clamp(Math.abs(wrapAngle(roadHeading - roadHeadingHere)) / tune.centreBend, 0, 1);
+  const lean = (tune.centreLean || 0) * clamp((out - tune.centreFrom) / (tune.centreFull - tune.centreFrom), 0, 1) * side * straight;
+  const align = clamp(wrapAngle(error + lean) * tune.alignGain, -tune.alignYaw, tune.alignYaw) * alignWeight;
+  // What the stick does to the heading this frame (stepClassicBody: heading
+  // -= sign(stick) * |stick|^exp * full-lock yaw).
+  const stickYaw = -Math.sign(stick) * turn * classicFullLockYaw(speed);
+  let extra = 0;
+  if (tune.leashTo > 0 && stickYaw * error < 0 && off > tune.leashFrom) {
+    extra -= stickYaw * clamp((off - tune.leashFrom) / (tune.leashTo - tune.leashFrom), 0, 1);
+  }
+  let recover = 0;
+  if (tune.recoverYaw > 0 && off > tune.recoverFrom) {
+    // Topped up, not added: the swing back makes up the difference between
+    // what the player's own steer toward the road is doing and recoverYaw. A
+    // hard on/off here (both audits, 2026-12-09) meant a light steer back
+    // turned the kart less than half as fast as no steer at all.
+    const own = stickYaw * error > 0 ? Math.abs(stickYaw) : 0;
+    const wanted = tune.recoverYaw * clamp((off - tune.recoverFrom) / tune.recoverRamp, 0, 1);
+    recover = Math.sign(error) * Math.max(0, wanted - own);
+  }
   let guard = 0;
-  if (Number.isFinite(limit) && limit > 0) {
-    const side = Math.sign(distance) || 1;
+  if (hasWall) {
     const near = clamp((Math.abs(distance) / limit - tune.wallFrom) / (1 - tune.wallFrom), 0, 1);
     const into = (Math.sin(heading) * normal.x + Math.cos(heading) * normal.z) * side;
     const weight = near * clamp(into / tune.wallInto, 0, 1);
     guard = clamp(error * tune.wallGain, -tune.wallYaw, tune.wallYaw) * weight;
   }
-  return Math.abs(guard) > Math.abs(align) ? guard : align;
+  // Lining up, the swing back and the guard all turn the nose toward the
+  // road: the strongest wins. The leash only cancels the stick, so it adds.
+  const toward = [align, recover, guard].reduce((best, value) => (Math.abs(value) > Math.abs(best) ? value : best), 0);
+  return toward + extra;
+};
+
+// The guard in a power slide. The slide owns the kart's arc, so turning the
+// nose does nothing there; what the player has is the stick along the slide
+// (into the corner tightens it, out of it opens it). Close to a wall and
+// travelling at it, the stick is taken toward "away from that wall". A
+// positive distance is the player's right and a positive stick steers right.
+// `travel` is the direction the kart is moving in, not where the nose points.
+export const classicTouchHelpSlideSteer = ({
+  distance = 0, limit = Infinity, normal = { x: 0, z: 0 }, stick = 0, travel = 0, tune = CLASSIC_TOUCH_HELP,
+} = {}) => {
+  if (!(Number.isFinite(limit) && limit > 0)) return stick;
+  const side = Math.sign(distance) || 1;
+  const near = clamp((Math.abs(distance) / limit - tune.wallFrom) / (1 - tune.wallFrom), 0, 1);
+  const into = (Math.sin(travel) * normal.x + Math.cos(travel) * normal.z) * side;
+  const weight = near * clamp(into / tune.wallInto, 0, 1);
+  return stick + (-side - stick) * weight;
 };
 
 // Which surface the kart's centre is on, from its signed distance off the

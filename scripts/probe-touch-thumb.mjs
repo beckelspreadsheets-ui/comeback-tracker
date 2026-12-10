@@ -16,6 +16,9 @@
 //     a random share that changes a few times a second, and small steers are
 //     either skipped or overdone (no centre to feel);
 //   - the thumb takes time to travel;
+//   - the "jab" driver steers all or nothing: full lock or none, the way a
+//     new player does. In the real game with the first version of the help a
+//     jabbing thumb still took 13-53 wall hits a lap;
 //   - the throttle is always down, as on touch. The "casual" driver never
 //     brakes or slides; the "careful" one brakes when the corner needs it.
 //
@@ -67,9 +70,13 @@ export const THUMB = Object.freeze({
   coarse: 0.3,
   // Full left to full right takes this long.
   travelSeconds: 0.3,
+  // The jabbing driver presses when it wants more than this, and its thumb
+  // crosses the whole travel in jabTravelSeconds.
+  jabOver: 0.35,
+  jabTravelSeconds: 0.2,
 });
 
-export const makeThumb = (seed, { careful = false, flaws = THUMB } = {}) => {
+export const makeThumb = (seed, { careful = false, flaws = THUMB, jab = false } = {}) => {
   const THUMB = flaws;
   const random = rng(seed);
   const queue = [];
@@ -94,7 +101,9 @@ export const makeThumb = (seed, { careful = false, flaws = THUMB } = {}) => {
     }
     let want = Math.max(-1, Math.min(1, seen.steerAxis * gain));
     if (Math.abs(want) < THUMB.coarse) want = bump && Math.abs(want) > 0.05 ? Math.sign(want) * THUMB.coarse : 0;
-    const step = (2 / THUMB.travelSeconds) * DT;
+    // Jab: all or nothing, and the thumb gets there in a tenth of a second.
+    if (jab) want = Math.abs(seen.steerAxis * gain) > THUMB.jabOver ? Math.sign(seen.steerAxis) : 0;
+    const step = (2 / (jab ? THUMB.jabTravelSeconds : THUMB.travelSeconds)) * DT;
     thumb += Math.max(-step, Math.min(step, want - thumb));
     return { brake: careful && seen.brake, steerAxis: thumb, throttle: true };
   };
@@ -125,7 +134,7 @@ export const drive = (trackDef, policy, { help = 'off', laps = 2, seconds = 240 
     stun = Math.max(0, stun - DT);
     speed = classicSpeedStep(speed, {
       accelStat: 1, boostAccel: 0, boostTop: TOP, boosting: false, brake: Boolean(input.brake), dt: DT, sliding: false, slip, steer,
-      stunned: stun > 0, throttle: true, top: TOP, verge,
+      stunned: stun > 0, throttle: !input.brake, top: TOP, verge,
     });
     // The same help the race applies (ComebackCityThreeKartRace.jsx).
     if (helpTune && speed > 20) {
@@ -140,6 +149,8 @@ export const drive = (trackDef, policy, { help = 'off', laps = 2, seconds = 240 
           limit: sampler.widthAt(here.progress) * 0.44 + barrierInset - CLASSIC.kartHalfWidth,
           normal: here.normal,
           roadHeading: Math.atan2(b.x - a.x, b.z - a.z),
+          roadHeadingHere: Math.atan2(here.tangent.x, here.tangent.z),
+          speed,
           stick: steer,
           tune: helpTune,
         }) * DT;
@@ -190,6 +201,14 @@ export const drive = (trackDef, policy, { help = 'off', laps = 2, seconds = 240 
 const SEEDS = [11, 23, 37, 41, 59, 67];
 const mean = (values) => values.reduce((a, b) => a + b, 0) / Math.max(1, values.length);
 export const noSteer = () => ({ steerAxis: 0, throttle: true });
+// A driver who does not need the help: the autoplay's steering and braking,
+// no slides. Used to measure what the help is worth to a competent player.
+export const competent = ({ body, progress, sampler, speed, verge }) => {
+  const ideal = classicAutoplayInput({
+    freeBody: body, offRoad: verge, pointAt: (p, lane) => sampler.pointAt(p, lane), progress, speed, trackLength: sampler.length,
+  });
+  return { brake: ideal.brake, steerAxis: ideal.steerAxis, throttle: true };
+};
 
 // Per track and help level: the clumsy thumb (casual and careful) and a kart
 // nobody steers. Figures are per lap.
@@ -198,12 +217,13 @@ export const thumbReport = () => {
   for (const trackDef of tracks) {
     for (const help of CLASSIC_TOUCH_HELP_ORDER) {
       const unsteered = drive(trackDef, noSteer, { help, seconds: 200 });
-      for (const careful of [false, true]) {
-        const runs = SEEDS.map((seed) => drive(trackDef, makeThumb(seed, { careful }), { help }));
+      const expert = drive(trackDef, competent, { help });
+      for (const driver of ['casual', 'careful', 'jab']) {
+        const runs = SEEDS.map((seed) => drive(trackDef, makeThumb(seed, { careful: driver === 'careful', jab: driver === 'jab' }), { help }));
         const perLap = (pick) => mean(runs.map((run) => pick(run) / Math.max(1, run.lapsDone)));
         rows.push({
           contact: perLap((run) => run.contactFrames * DT),
-          driver: careful ? 'careful' : 'casual',
+          driver,
           finished: runs.filter((run) => run.lapsDone === 2).length,
           help,
           hits: perLap((run) => run.hits),
@@ -211,6 +231,8 @@ export const thumbReport = () => {
           runoff: perLap((run) => run.vergeFrames * DT),
           runs: runs.length,
           track: trackDef.key,
+          competentLap: expert.laps.length ? mean(expert.laps) : 240,
+          worstHits: Math.max(...runs.map((run) => run.hits / Math.max(1, run.lapsDone))),
           unsteeredContact: (unsteered.contactFrames * DT) / Math.max(1, unsteered.lapsDone),
           unsteeredLap: unsteered.laps.length ? mean(unsteered.laps) : 200,
         });
