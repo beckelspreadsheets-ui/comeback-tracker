@@ -280,6 +280,7 @@ const TRACK_TUNING = {
     // stays around 0.6 — well under the post chain's bloom knee, so the
     // windows glow without becoming a bloom source.
     window: { color: [1, 0.72, 0.36], litShare: 0.54, strength: [0.5, 0.86] },
+    shapeVariants: { [SHAPE.BLOCK]: 6 },
     // Neon crowns: thin emissive bars on a third of the two near rings. The
     // masses themselves stay unlit silhouettes — a dusk boulevard's light
     // comes from a few hot accents, not from lit facades.
@@ -1236,6 +1237,34 @@ const blockPositions = (THREE) => {
   return positions;
 };
 
+// Tower silhouettes (2026-12-11). A city block was ONE box, so the skyline
+// read as extruded rectangles with windows pasted on. Each tower here is a
+// stack of boxes in the same unit cell: setbacks, a podium, twin shafts, a
+// crown and mast, a roof plant. Rows are [centre x, centre z, size x, size z,
+// floor, top] in hundredths of the cell. Ledges and roofs face up, so the
+// window grid already skips them.
+const TOWERS = [
+  [[50, 50, 100, 100, 0, 52], [50, 50, 74, 74, 52, 84], [50, 50, 46, 46, 84, 100]],
+  [[50, 50, 100, 100, 0, 20], [44, 50, 58, 84, 20, 100], [44, 50, 30, 40, 100, 106]],
+  [[50, 50, 100, 86, 0, 18], [24, 50, 40, 62, 18, 100], [76, 50, 40, 62, 18, 76], [50, 50, 16, 30, 40, 52]],
+  [[50, 50, 88, 88, 0, 84], [50, 50, 62, 62, 84, 92], [50, 50, 100, 100, 28, 31], [50, 50, 6, 6, 92, 112]],
+  [[38, 50, 76, 60, 0, 92], [72, 50, 56, 100, 0, 58], [30, 50, 30, 30, 92, 100], [80, 30, 20, 24, 58, 66]],
+];
+const towerPositions = (THREE, boxes) => {
+  const unit = blockPositions(THREE);
+  const out = [];
+  boxes.forEach(([cx, cz, sx, sz, y0, y1]) => {
+    for (let i = 0; i < unit.length; i += 3) {
+      out.push(
+        unit[i] * sx * 0.01 + cx * 0.01 - 0.5,
+        (unit[i + 1] + 0.5) * (y1 - y0) * 0.01 + y0 * 0.01 - 0.5,
+        unit[i + 2] * sz * 0.01 + cz * 0.01 - 0.5
+      );
+    }
+  });
+  return out;
+};
+
 // One irregular shard, not a symmetric cone. A cone of revolution looks the
 // same at every yaw, which is why the Penguin Village mid-ground shipped as
 // twenty copies of one triangle: the placement loop was already randomising a
@@ -1495,10 +1524,10 @@ const makeShapeFamily = (THREE, random, ids, variants = null) => {
     // a second variant of it would be the same 12 triangles under a new tag —
     // pure vertex cost for no outline. Clamped here rather than in the authoring
     // so a track cannot buy nothing by accident.
-    const count = id === SHAPE.BLOCK ? 1 : Math.max(1, Math.round(variants?.[id] ?? 1));
+    const count = Math.max(1, Math.round(variants?.[id] ?? 1));
     for (let variant = 0; variant < count; variant += 1) {
       let built;
-      if (id === SHAPE.BLOCK) built = blockPositions(THREE);
+      if (id === SHAPE.BLOCK) built = variant ? towerPositions(THREE, TOWERS[(variant - 1) % TOWERS.length]) : blockPositions(THREE);
       else if (id === SHAPE.SHARD) built = shardPositions(random);
       else if (id === SHAPE.TABULAR) built = tabularPositions(random);
       else if (id === SHAPE.RIDGE) built = ridgePositions(random);
@@ -1925,7 +1954,13 @@ export const createMidGroundBelt = (options = {}) => {
   // 16.7ms frame and the wrong one on a tier that already drops the arch
   // archetype and a whole ring to hold its frame. The phone belt is also drawn
   // at a resolution where a silhouette census is not what the eye is doing.
-  const shapeVariants = mobile ? null : track.shapeVariants || null;
+  // Phones keep one outline per shape, except city blocks, which get two of
+  // the towers: a skyline of plain boxes is the thing being fixed.
+  const shapeVariants = mobile
+    ? track.shapeVariants?.[SHAPE.BLOCK]
+      ? { [SHAPE.BLOCK]: 3 }
+      : null
+    : track.shapeVariants || null;
 
   // Resolved once: a THREE.Color and a scalar, so the placement loop never
   // parses a string or allocates inside the per-instance path.
