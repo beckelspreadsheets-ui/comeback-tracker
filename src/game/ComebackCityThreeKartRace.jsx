@@ -4566,6 +4566,65 @@ uniform float uRoadSheenStrength;`,
     vertexPars: /* glsl */ `attribute float aRoadIce;
 varying float vRoadIce;`,
   });
+  // Wet-boulevard streaks (2026-12-11). The "authored anisotropic band" the
+  // roughness note above asks for: long polished lanes down the direction of
+  // travel that pick up the low sun toward it and nowhere else. Per track and
+  // off unless the palette asks (`roadWet`), so Penguin Village's ice and the
+  // summit's snow keep their own sheen. One weight times one colour, bounded
+  // under the bloom threshold, for the same reasons as the ice term.
+  const roadWet = palette.roadWet ?? (trackDef.key === 'comeback-city' ? 1 : 0);
+  if (roadWet > 0) {
+    addShaderInjection(roadMaterial, {
+      fragmentAnchor: '#include <opaque_fragment>',
+      fragmentChunk: /* glsl */ `
+	#ifdef USE_MAP
+		// Streaks: value noise stretched ~14:1 along the road (vMapUv.y is arc
+		// length / 24), two octaves, so lanes run 60-150 units and wander.
+		vec2 roadWetP = vec2(vMapUv.x * 17.0, vMapUv.y * 0.5);
+		vec2 roadWetI = floor(roadWetP);
+		vec2 roadWetF = roadWetP - roadWetI;
+		roadWetF = roadWetF * roadWetF * (3.0 - 2.0 * roadWetF);
+		#define ROAD_WET_HASH(p) fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453)
+		float roadWetN = mix(
+			mix(ROAD_WET_HASH(roadWetI), ROAD_WET_HASH(roadWetI + vec2(1.0, 0.0)), roadWetF.x),
+			mix(ROAD_WET_HASH(roadWetI + vec2(0.0, 1.0)), ROAD_WET_HASH(roadWetI + vec2(1.0, 1.0)), roadWetF.x),
+			roadWetF.y);
+		// Narrow lanes (about 1.4 units), broken along their length by a
+		// second, shorter hash so no streak is one unbroken bar.
+		// Interpolated along the road only: a plain per-cell hash drew the
+		// breaks as hard-edged rectangles.
+		float roadWetBy = vMapUv.y * 2.3;
+		float roadWetBf = fract(roadWetBy);
+		roadWetBf = roadWetBf * roadWetBf * (3.0 - 2.0 * roadWetBf);
+		vec2 roadWetBc = vec2(roadWetI.x + 7.0, floor(roadWetBy));
+		float roadWetBreak = mix(ROAD_WET_HASH(roadWetBc), ROAD_WET_HASH(roadWetBc + vec2(0.0, 1.0)), roadWetBf);
+		float roadWetLane = smoothstep(0.62, 0.88, roadWetN) * (0.3 + 0.7 * roadWetBreak);
+		// Glitter: per-pebble facets, so the film sparkles as it passes.
+		float roadWetGlint = 0.55 + 0.9 * ROAD_WET_HASH(floor(vMapUv * 190.0));
+		// The asphalt's own grain breaks the film: bright aggregate stands
+		// proud of the water, so the streak is speckled, not a decal.
+		float roadWetGrain = 1.0 - smoothstep(0.10, 0.34, luminance(sampledDiffuseColor.rgb));
+		// Toward the sun only: a broad lobe about the mirror direction, times
+		// a grazing term, so it is a path of light down the road ahead and
+		// gone looking away from the sun.
+		vec3 roadWetMirror = reflect(-geometryViewDir, geometryNormal);
+		float roadWetSun = pow(saturate(dot(roadWetMirror, normalize(roadKeyDir))), 8.0);
+		float roadWetGraze = pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 2.2);
+		float roadWetWeight = min(roadWetSun * (0.15 + 0.85 * roadWetGraze) * roadWetLane * roadWetGlint * (0.35 + 0.65 * roadWetGrain) * uRoadWet.x, uRoadWet.y);
+		outgoingLight += uRoadWetColor * roadWetWeight * (1.0 - vRoadIce);
+	#endif`,
+      fragmentPars: /* glsl */ `uniform vec2 uRoadWet;
+uniform vec3 uRoadWetColor;`,
+      name: 'road-wet-streaks-v1',
+      uniforms: {
+        // x strength, y ceiling on the weight.
+        uRoadWet: { value: new THREE.Vector2(2.4 * roadWet, 0.2) },
+        // The sun's colour pulled half way to white: a reflection of a bright
+        // sky, where the sun colour alone read as a smear of dirt.
+        uRoadWetColor: { value: new THREE.Color(palette.sunColor || '#ffae72').lerp(new THREE.Color('#fff4e0'), 0.5) },
+      },
+    });
+  }
   const road = new THREE.Mesh(geometry, roadMaterial);
   road.receiveShadow = true;
   road.userData.kind = 'real-3d-track-mesh';
