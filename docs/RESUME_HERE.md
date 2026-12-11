@@ -1,5 +1,27 @@
 # RESUME HERE — Penguin Kart game
 
+## 2026-12-11 — visual slice: wet road on Comeback City, lit Hero Kart lamps
+
+Owner asked for a visual audit, then approved a first slice. Choices made:
+keep the toon style, hold iPhone at 60 fps, keep JS under 570 KiB (now
+566.7). Desktop Chromium only; **phone frame rate is unmeasured**.
+
+- `c4a7d151` road: `road-wet-streaks-v1` injection in the monolith's
+  `addTrack`, Comeback City only (`palette.roadWet` overrides). Tuned over
+  five capture rounds; too strong reads as zebra stripes, the sun colour
+  alone reads as dirt.
+- `e421c6ac` lamps: `kart_lib.mat(glow=True)` stamps 2 in `_PAINT_PROTECT`;
+  `toonRimShader.js` adds the lamp colour. Only the Hero Kart has it. Other
+  karts need a full `build.sh` rebuild each (see the kart-revamp README).
+- Audit conclusions: keep Three.js; most requested effects already exist.
+  Kart paint already has three highlight terms; the chase camera looks at
+  the shaded rear, so they rarely show.
+- Remaining plan, in order: speed read from about 75% of top speed;
+  start-grid camera (a rival hides the player); skyline and infield kit
+  (weakest area); lamps on the other ten karts; brake response on lamps.
+- Capture harness: `node scripts/aaa-visual-capture.mjs --label x --track
+  comeback-city --points 0.24,0.44,0.52`.
+
 ## 2026-12-09 — phone steering: Classic was unplayable on touch; steering help, tested with simulated thumbs and audited three times
 
 **Read this before touching steering again.** The owner played Classic Mix
