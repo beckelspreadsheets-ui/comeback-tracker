@@ -13,6 +13,17 @@ keep the toon style, hold iPhone at 60 fps, keep JS under 570 KiB (now
 - `e421c6ac` lamps: `kart_lib.mat(glow=True)` stamps 2 in `_PAINT_PROTECT`;
   `toonRimShader.js` adds the lamp colour. Only the Hero Kart has it. Other
   karts need a full `build.sh` rebuild each (see the kart-revamp README).
+- skyline towers (owner picked "Skyline and infield kit" next): Comeback
+  City blocks in `createMidGroundBelt.js` are one of five box-stack towers
+  (`TOWERS` table) instead of one box; phones get two. Not Blender: the belt
+  is an instanced shader system, so a table of boxes costs 0.3 KiB of JS and
+  no draw calls. Still weak: big square windows on the nearest towers, bare
+  infield ground. JS 566.95 of 570.
+- **Soak gate flake, unexplained:** inside the full battery the soak failed
+  on 2 of the 3 runs on 2026-12-11 (and once on 2026-12-08) with the same
+  signature: heap steps 25.7 -> ~49 MiB at race 6 and stays there (one
+  retained race, "max retained 2"). Run alone it passed 5 of 5, growth
+  1.1 MiB. Not traced; it predates this work. Worth finding before release.
 - Audit conclusions: keep Three.js; most requested effects already exist.
   Kart paint already has three highlight terms; the chase camera looks at
   the shaded rear, so they rarely show.
