@@ -44,6 +44,11 @@ kart file says which vertices are off limits.
 
 - `kart_lib.mat(..., protect=True)` marks a material. Emissive materials are
   marked without asking; pass `protect=False` to let one take paint.
+- `kart_lib.mat(..., glow=True)` marks a lamp the race lights up: it is stamped
+  2 instead of 1 in the same attribute, and `toonRimShader.js` adds the
+  lamp's own colour on top of the lit result. Hero Kart lamp bars, 2026-12-11.
+  A kart packed earlier needs a full `build.sh` rebuild to gain it (the
+  attribute is meshopt-compressed, so it cannot be patched in place).
 - `bake_atlas` calls `stamp_paint_protect`, which writes the point attribute
   `_PAINT_PROTECT` while the source materials are still on the meshes, and
   `export_glb` exports it (`export_attributes=True`). `pack-glb.mjs` keeps it.

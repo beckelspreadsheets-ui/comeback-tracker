@@ -46,6 +46,7 @@ for (const [name, [low, high]] of Object.entries(PROTECTED)) {
   const document = await read(name);
   let vertices = 0;
   let flagged = 0;
+  let lit = 0;
   for (const mesh of document.getRoot().listMeshes()) {
     for (const primitive of mesh.listPrimitives()) {
       const flags = primitive.getAttribute('_PAINT_PROTECT');
@@ -53,14 +54,19 @@ for (const [name, [low, high]] of Object.entries(PROTECTED)) {
       assert.equal(flags.getCount(), primitive.getAttribute('POSITION').getCount(), `${name} ${mesh.getName()}: one flag per vertex`);
       for (let index = 0; index < flags.getCount(); index += 1) {
         const value = flags.getScalar(index);
-        assert.ok(value === 0 || value === 1, `${name} ${mesh.getName()}: flag ${value} is neither 0 nor 1`);
-        flagged += value;
+        // 2 is a protected lamp the race also lights up (kart_lib mat(glow=True)).
+        assert.ok(value === 0 || value === 1 || value === 2, `${name} ${mesh.getName()}: flag ${value} is not 0, 1 or 2`);
+        flagged += value > 0 ? 1 : 0;
+        lit += value === 2 ? 1 : 0;
       }
       vertices += flags.getCount();
     }
   }
   const share = flagged / vertices;
   assert.ok(share >= low && share <= high, `${name}: ${(share * 100).toFixed(1)}% of vertices protected, expected ${low * 100}-${high * 100}%`);
+  // Lit lamps are small: a kart whose body glows is a build mistake.
+  assert.ok(lit / vertices < 0.03, `${name}: ${((lit / vertices) * 100).toFixed(1)}% of vertices are lit lamps, expected under 3%`);
+  if (lit) console.log(`${name}: ${lit} lit lamp vertices`);
 }
 
 for (const name of UNTOUCHED) {

@@ -30,10 +30,12 @@ MATS = {}
 
 
 def mat(name, color, rough=0.5, metal=0.0, emit=None, emit_strength=0.0, pattern=None, toplight=True, ao_floor=0.34, edge=0.5,
-        protect=None):
+        protect=None, glow=False):
     """`protect`: this material keeps its own colour under a racer wash or a
     bought paint (gold, brass, lamps, cargo). Lamps (anything emissive) are
-    protected unless told otherwise. See stamp_paint_protect."""
+    protected unless told otherwise. See stamp_paint_protect.
+    `glow`: a lamp the race lights up. Stamped as 2 in the same attribute
+    (protected AND lit), so it costs the kart file nothing extra."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     b = m.node_tree.nodes['Principled BSDF']
@@ -45,7 +47,7 @@ def mat(name, color, rough=0.5, metal=0.0, emit=None, emit_strength=0.0, pattern
         b.inputs['Emission Strength'].default_value = emit_strength
     MATS[name] = dict(color=color, rough=rough, metal=metal, emit=emit, emit_strength=emit_strength, pattern=pattern,
                       toplight=toplight, ao_floor=ao_floor, edge=edge,
-                      protect=bool(emit) if protect is None else bool(protect))
+                      protect=bool(emit) if protect is None else bool(protect), glow=bool(glow))
     return m
 
 
@@ -468,9 +470,10 @@ def stamp_paint_protect(objs):
         flags = [0.0] * len(me.vertices)
         for p in me.polygons:
             slot = me.materials[p.material_index] if me.materials else None
-            if slot and MATS.get(slot.name, {}).get('protect'):
+            d = MATS.get(slot.name, {}) if slot else {}
+            if d.get('protect') or d.get('glow'):
                 for vi in p.vertices:
-                    flags[vi] = 1.0
+                    flags[vi] = max(flags[vi], 2.0 if d.get('glow') else 1.0)
         old = me.attributes.get(PROTECT_ATTRIBUTE)
         if old:
             me.attributes.remove(old)

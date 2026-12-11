@@ -194,7 +194,7 @@
     "license": "Project-owned: built from nothing by an in-repo Blender script (no AI lift, no imported meshes or images); no people/animals/penguins",
     "runtimeTransform": "scripts/blender/kart-revamp/pack-glb.mjs: meshopt level high and nothing else (no weld, no simplify, no texture work; the blanket `optimize` verb is banned). Adds the seat_mount node.",
     "role": "Hero Kart body (KART_OPTIONS hero, the 1.0 stat baseline; CRRT Bunny's signature ride): the red dune buggy rebuilt by script, with faceted panels, a zig-zag cockpit rail over a graphite belt, a dark fascia with three cyan lamps, twin white hood stripes, an open roll hoop and fat red-ringed tyres. Nose +X -> mount yaw -PI/2 (KART_NOSE_YAW.hero, unchanged); wheel nodes wheel_front_l / wheel_front_r / wheel_rear under hub nodes, seat_mount present. Also the fallback body for any kart whose GLB fails to load",
-    "sizeBudget": "hero-kart class; 379 KiB shipped; 12878 tris vs 25000 hard; one 1024 colour JPEG plus small 256 maps; _PAINT_PROTECT vertex attribute written by the build (the red panels take a racer wash or a bought paint; graphite frame, stripes, hoop, seat and tyres are neutral; the cyan lamps are protected); 4 draw calls (body, two front wheels, joined rear); shipped sha256:6df7533daced609a04ab417a8fbd712c9a7ad6d52817b49af924cabf565a1811",
+    "sizeBudget": "hero-kart class; 379 KiB shipped; 12878 tris vs 25000 hard; one 1024 colour JPEG plus small 256 maps; _PAINT_PROTECT vertex attribute written by the build (the red panels take a racer wash or a bought paint; graphite frame, stripes, hoop, seat and tyres are neutral; the cyan lamps are protected); 4 draw calls (body, two front wheels, joined rear); shipped sha256:4896e16ba0b20cde6f33ebec33e1aabee2b2f9bd84e62d00e93589fadd6dda29",
     "fallback": "Procedural kart body stays if this GLB fails; it is itself the fallback body for any other kart whose GLB fails",
     "proof": "scripts/blender/kart-revamp/renders/herokart/ (studio compare strips against the old body, desktop game captures on the setup screen and in a race, stock and under a bought paint)",
     "promotion": {
@@ -202,7 +202,7 @@
       "promotedAt": "2026-12-08",
       "labEvidence": "scripts/blender/kart-revamp/renders/herokart/; desktop Chromium only, not run on a device"
     },
-    "outputHash": "sha256:6df7533daced609a04ab417a8fbd712c9a7ad6d52817b49af924cabf565a1811"
+    "outputHash": "sha256:4896e16ba0b20cde6f33ebec33e1aabee2b2f9bd84e62d00e93589fadd6dda29"
   },
   {
     "filePath": "src/assets/game/models/avatars/seth-penguin.glb",

@@ -120,7 +120,7 @@ IRON = mat('iron', (0.115, 0.118, 0.128), rough=0.45, metal=0.5, edge=0.6)
 STEEL = mat('steel', (0.42, 0.44, 0.47), rough=0.3, metal=0.4, edge=0.6, ao_floor=0.5)
 CHROME = mat('chrome', (0.66, 0.68, 0.72), rough=0.22, metal=0.4, edge=0.3, pattern=nozzle_pattern, ao_floor=0.7, toplight=False)
 # painted, not emissive: the bake turns an emissive colour pale. Protected.
-LAMP = mat('lamp', (0.0, 0.42, 1.0), rough=0.2, ao_floor=0.9, edge=0.0, toplight=False, protect=True, pattern=lamp_pattern)
+LAMP = mat('lamp', (0.0, 0.42, 1.0), rough=0.2, ao_floor=0.9, edge=0.0, toplight=False, protect=True, glow=True, pattern=lamp_pattern)
 # wheel materials: no top light, the wheel turns
 RUBBER = mat('rubber', (0.034, 0.034, 0.036), rough=0.9, toplight=False, ao_floor=0.45, edge=0.4, pattern=tyre_pattern)
 W_RED = mat('wheel_red', C_RED, rough=0.35, toplight=False, ao_floor=0.6, edge=0.5)

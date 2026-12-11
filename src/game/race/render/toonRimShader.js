@@ -610,6 +610,12 @@ const KART_SHADING_CHUNK = /* glsl */ `
 		uKartGlint.y * kartChromeMask +
 		uKartGlint.z * (kartPlasticMask + kartNeutral * kartBrightRetire)
 	) * KART_SPEC_HEADROOM;
+	// Lit lamps (2026-12-11): the kart file stamps 2 in the protect attribute
+	// on lamp faces (kart_lib mat(glow=True)). Their own colour, added on top
+	// of the lit result so it holds in shade and crosses the bloom threshold.
+	#ifdef KART_PAINT_PROTECT
+		outgoingLight += diffuseColor.rgb * saturate(vKartPaintProtect - 1.0) * 1.2;
+	#endif
 
 	// ---- Dark-class form fill (AAA wave 4 round 2) -------------------------
 	// The one term in this file that does anything at all on a near-black
