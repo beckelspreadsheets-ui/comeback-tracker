@@ -8,6 +8,12 @@
 //   node scripts/aaa-visual-capture.mjs --label baseline
 //   node scripts/aaa-visual-capture.mjs --label lighting-v3 --track penguin-village
 //   node scripts/aaa-visual-capture.mjs --label x --points 0.12,0.44,0.71 --query "&post=0"
+//   node scripts/aaa-visual-capture.mjs --label start --start-shots
+//
+// --start-shots captures the race start instead of the progress marks: one
+// frame on each countdown beat (<track>-start-3/-2/-1.png, taken mid-beat) and
+// one about 0.3 s of race time after GO (<track>-start-go.png). Add --points
+// to shoot progress marks in the same run as well.
 //
 // Output: tmp/aaa-visual/<label>/<track>-p<progress>.png  + capture-manifest.json
 //
@@ -71,9 +77,21 @@ const SHOT_TIMEOUT_MS = SOFTWARE_GL ? 120000 : 30000;
 // start pack, straight, corner + curb, elevated/bridge section, item boxes,
 // crest/launch, descent, final approach.
 const DEFAULT_POINTS = [0.06, 0.15, 0.24, 0.33, 0.45, 0.56, 0.67, 0.78, 0.9];
+const START_SHOTS = flag('start-shots');
 const POINTS = arg('points')
   ? arg('points').split(',').map((value) => Number(value.trim())).filter((value) => Number.isFinite(value))
-  : DEFAULT_POINTS;
+  : START_SHOTS
+    ? []
+    : DEFAULT_POINTS;
+// Start marks. The countdown runs 3 -> 0 in game time and the HUD shows
+// ceil(countdown), so 2.5 / 1.5 / 0.5 land mid-beat on "3" / "2" / "1".
+// The GO frame is keyed on raceTime, which only advances after the flag.
+const START_MARKS = [
+  { name: '3', due: (t) => t.countdown <= 2.5 },
+  { name: '2', due: (t) => t.countdown <= 1.5 },
+  { name: '1', due: (t) => t.countdown <= 0.5 },
+  { name: 'go', due: (t) => t.countdown <= 0 && t.raceTime >= 0.3 },
+];
 
 const TRACKS = arg('track') ? arg('track').split(',').map((t) => t.trim()) : ['comeback-city', 'penguin-village'];
 
@@ -177,6 +195,30 @@ try {
       null,
       { timeout: bootMs }
     );
+    const startCaptured = [];
+    if (START_SHOTS) {
+      const readStart = () =>
+        page.evaluate(() => {
+          const t = window.__comebackCityKartTelemetry || {};
+          return { countdown: t.countdown ?? 99, raceTime: t.raceTime ?? 0, progress: t.routeProgress ?? -1 };
+        });
+      const startDeadline = Date.now() + bootMs;
+      for (const mark of START_MARKS) {
+        let state = await readStart();
+        while (!mark.due(state) && Date.now() < startDeadline) {
+          await page.waitForTimeout(15);
+          state = await readStart();
+        }
+        if (!mark.due(state)) break;
+        const file = `${track}-start-${mark.name}.png`;
+        await page.screenshot({ path: path.join(outDir, file), timeout: SHOT_TIMEOUT_MS });
+        // `after` is the state once the screenshot returned: the frame on disk
+        // lies between the two, which says how late the shot really was.
+        startCaptured.push({ mark: mark.name, file, ...state, after: await readStart() });
+      }
+      log(`${track}: ${startCaptured.length}/${START_MARKS.length} start shots`);
+    }
+
     // Let GLBs stream in and the countdown clear before the first frame counts.
     await page.waitForFunction(
       () => (window.__comebackCityKartTelemetry?.countdown ?? 99) <= 0,
@@ -248,6 +290,7 @@ try {
     manifest.tracks[track] = {
       captured: captured.sort((a, b) => a.point - b.point),
       missed: [...pending],
+      ...(START_SHOTS ? { startShots: startCaptured } : {}),
       laps,
       lastProgress,
       timedOut: ranOut,
