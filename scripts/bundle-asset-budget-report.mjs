@@ -109,7 +109,10 @@ const kartThresholdDefaults = {
   // 560 -> 570 (owner ack 2026-12-08, asked directly): Halving Canyon (a
   // fourth track), the time-trial medal ghosts and gap readout, and the rival
   // drivers together landed at 561.24 KiB.
-  javascriptTotalGzipKiB: 570,
+  // 570 -> 580 (owner ack 2026-12-15, asked directly): the gauntlet visual
+  // run (city street kit, signs, skyline) landed at 567.69 KiB and wave 1
+  // (speed read, start-grid camera, kart lamps, road edges) needs room.
+  javascriptTotalGzipKiB: 580,
   javascriptTotalMiB: 2.0,
   largestFileMiB: 3.0,
   largestJavaScriptGzipKiB: 400,
