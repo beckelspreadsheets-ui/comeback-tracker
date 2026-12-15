@@ -71,6 +71,7 @@ import itemBoxCcCoinUrl from '../assets/game/models/items/item-box-cc-coin.glb?u
 // and point 'penguin-village' at it in ITEM_BOX_ASSETS.
 import backdropCcFarUrl from '../assets/game/generated/backdrops/cc-far.webp';
 import backdropCcNearUrl from '../assets/game/generated/backdrops/cc-near.webp';
+import streetAtlasUrl from '../assets/game/generated/street/cc-street.webp';
 import backdropPvFarUrl from '../assets/game/generated/backdrops/pv-far.webp';
 import backdropPvNearUrl from '../assets/game/generated/backdrops/pv-near.webp';
 import {
@@ -8774,6 +8775,7 @@ const createScene = ({
     // nothing to pass and let the belt resample at its own density if it wants
     // to, without a second round of contract negotiation mid-wave.
     sampler,
+    streetAtlas: streetAtlasUrl,
     trackDef,
     trackKey: trackDef.key,
     THREE,

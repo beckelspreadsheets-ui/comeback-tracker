@@ -1,5 +1,28 @@
 # RESUME HERE — Penguin Kart game
 
+## 2026-12-15 — gauntlet r3: Comeback City street atlas, real signs, gantries
+
+Comeback City only. Desktop Chromium captures only; **phone frame rate and
+the phone tier's look are unmeasured**.
+
+- `src/assets/game/generated/street/cc-street.webp` (1024 square, 125 KB,
+  drawn by `scripts/make-cc-street-atlas.py`, own names and marks only):
+  8 billboards, 16 shop signs, 2 gantry banners, paving flags, wall, two
+  shopfront glass cells, door, awning, leaf, wood, painted kerb, contact
+  shadow. The street mesh and the neon mesh both sample it through a
+  per-instance rectangle (`aAtlas`, `atlasRect`, `atlasMaterial` in
+  `createMidGroundBelt.js`); the monolith passes the URL as `streetAtlas`.
+  The cell layout in the script and `atlasRect` must stay in step.
+- Kit: seam boxes, bollards, hydrants, bins, barriers and news boxes are
+  gone. Kerb rhythm is lamp, tree, lamp, billboard; shop side is planter and
+  bench. Shops have recessed glass between piers under a signed fascia.
+- Four gantries over the road (lap marks 0.085, 0.245, 0.525, 0.885).
+- Far towers take a per-building share of the foot haze.
+- JS 567.69 of 570 KiB. Desktop triangles 2.32M -> 2.10M, draw calls
+  unchanged (605). Phones skip contact patches, planters and benches.
+- Not done: trees are still stacked boxes; far skyline rooftop detail and
+  rim colour are unchanged; the atlas is black until it has loaded.
+
 ## 2026-12-15 — gauntlet r2: Comeback City street, shop row and skyline depth
 
 Comeback City only (`createMidGroundBelt.js`, one palette number in

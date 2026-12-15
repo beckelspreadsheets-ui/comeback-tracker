@@ -1216,7 +1216,7 @@ float beltPull = uBeltCool * mix(uBeltCoolLit, 1.0, 1.0 - beltLitFace) * smooths
 float beltLum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
 gl_FragColor.rgb = mix(gl_FragColor.rgb, beltLum * uBeltIce, beltPull);
 #ifdef USE_FOG
-gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, uBeltHaze * (1.0 - vBeltShade.z) * smoothstep(110.0, 300.0, vFogDepth));
+gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, uBeltHaze * (0.45 + 0.55 * fract(vBeltWin.y * 0.618)) * (1.0 - vBeltShade.z) * smoothstep(110.0, 300.0, vFogDepth));
 #endif
 #include <fog_fragment>`
       );
@@ -1266,34 +1266,47 @@ const TOWERS = [
   [[22, 50, 44, 80, 0, 100], [78, 50, 44, 80, 0, 82], [50, 50, 20, 40, 52, 60], [50, 50, 100, 100, 0, 12], [22, 50, 20, 36, 100, 108]],
 ];
 
-// Street kit (Comeback City, gauntlet r1, rebuilt r2): a raised pavement both
-// sides of the lap. Each prop is a few boxes: [lateral (+ = away from the
-// road), height above the pavement, along, size lateral, size up, size along,
-// colour]. Colours below STREET_NEON are toon-shaded boxes in one instanced
-// mesh; the rest are unlit and ride in the neon crown mesh that already exists.
-// Anything standing on the pavement gets a dark contact patch under it (see
-// `put`), which is what stops a prop reading as floating.
+// Street kit (Comeback City, gauntlet r1-r3): a raised pavement both sides of
+// the lap. Each prop is a few boxes: [lateral (+ = away from the road), height
+// above the pavement, along, size lateral, size up, size along, colour, window
+// grid, atlas cell]. Colours below STREET_NEON are toon-shaded boxes in one
+// instanced mesh; the rest are unlit and ride in the neon crown mesh. Both
+// meshes sample cc-street.webp (scripts/make-cc-street-atlas.py) through a
+// per-instance rectangle, so paving joints, shopfronts and sign artwork cost
+// no geometry. Anything standing on the pavement gets a soft contact patch.
 //   0 paving, 1 kerb stone, 2 dark metal, 3 leaf, 4 wood, 5 red, 6 blue,
-//   7 contact shadow, 8 white, 9 orange, 10 dark paving, 11 light paving,
-//   12 lamp glow, 13-15 neon (rotated per prop), 16 sign ink, 17 amber glass.
-const STREET_COLORS = ['#6e6488', '#d9d0e4', '#2b2444', '#1f8a58', '#8a5a40', '#e03a30', '#2c62d8', '#17122a', '#f2ecf7', '#ff7a2f', '#453d66', '#a093b8', '#ffe7ae', '#36e2ff', '#ff4f9d', '#ffd34f', '#150d28', '#ffb866'];
+//   7 (unused), 8 white, 9 orange, 10 dark paving, 11 light paving,
+//   12 lamp glow, 13-15 neon (rotated per prop), 16 sign ink, 17 amber glass,
+//   18 unlit white (signs carry their own colour).
+const STREET_COLORS = ['#8d84a6', '#d9d0e4', '#2b2444', '#2a9a5e', '#a8704c', '#e03a30', '#2c62d8', '#17122a', '#f2ecf7', '#ff7a2f', '#5d5480', '#a093b8', '#ffe7ae', '#36e2ff', '#ff4f9d', '#ffd34f', '#150d28', '#ffb866', '#fff'];
 const STREET_NEON = 12;
 const STREET_SHOPS = ['#a4452f', '#d9b27c', '#1f7f86', '#6a2f7a', '#2a3270', '#c85a7c', '#5d6488'];
 const STREET_KIT = {
-  bench: [[4.4, 0.9, 0, 1.3, 0.25, 4.6, 4], [5, 1.15, 0, 0.2, 1.3, 4.6, 4], [4.4, 0, -1.9, 1.1, 0.9, 0.3, 2], [4.4, 0, 1.9, 1.1, 0.9, 0.3, 2]],
-  bollards: [-4, 0, 4].flatMap((a) => [[-3.5, 0, a, 0.7, 2, 0.7, 2], [-3.5, 2, a, 0.85, 0.3, 0.85, 13]]),
-  hydrant: [[-3.2, 0, -2, 0.9, 1.7, 0.9, 5], [-3.2, 1.7, -2, 1.2, 0.35, 1.2, 8], [-3.2, 0.8, -2, 0.6, 0.5, 1.7, 5], [-2.8, 0, 3, 1.3, 2, 1.3, 2], [-2.8, 2, 3, 1.5, 0.3, 1.5, 3]],
-  jersey: [-3.4, 0, 3.4].map((a, i) => [-3.4, 0, a, 1.1, 1.5, 3.2, i & 1 ? 8 : 5]),
+  bench: [[4.3, 1, 0, 1.7, 0.3, 6, 4, 0, 34], [5.1, 1.3, 0, 0.3, 1.6, 6, 4, 0, 34], [4.4, 0, -2.4, 1.4, 1, 0.4, 2], [4.4, 0, 2.4, 1.4, 1, 0.4, 2]],
   lamp: [[-3.2, 0, 0, 1.1, 1.2, 1.1, 2], [-3.2, 1.2, 0, 0.4, 13, 0.4, 2], [-4.9, 14, 0, 3.8, 0.3, 0.35, 2], [-6.4, 13.6, 0, 1.8, 0.4, 1, 12]],
-  planter: [[4.3, 0, 0, 2, 1.2, 5, 1], [4.3, 1.2, 0, 1.6, 1.1, 4.6, 3]],
-  post: [[4.2, 0, -2.6, 1, 0.7, 1.2, 2], [4.2, 0.7, -2.6, 1.5, 2.2, 1.9, 6], [4.4, 0, 0.6, 1.1, 1.9, 1, 5], [4.4, 0, 1.9, 1.1, 1.9, 1, 9], [4.4, 0, 3.2, 1.1, 1.9, 1, 8]],
-  seams: [[3, 0, 3, 9.4, 0.04, 6, 11], [1.7, 0.01, 0, 12, 0.05, 0.3, 10], [1.7, 0.01, 6, 12, 0.05, 0.3, 10]],
-  sign: [[-2.9, 0, 0, 0.5, 9.4, 0.5, 2], [0.4, 6, 0, 6.2, 3.4, 0.3, 16], [0.4, 6.3, 0, 5.6, 2.8, 0.5, 14], [0.4, 8, 0, 3.6, 0.4, 0.7, 16], [-0.1, 7.1, 0, 2.6, 0.4, 0.7, 16]],
-  slab: [[1.7, -2.4, 0, 12, 2.4, 1, 0], [-4.6, -2.4, 0, 0.7, 2.55, 1, 1], [-2.9, 0, 0, 2.6, 0.04, 1, 10]],
-  tree: [[-2.8, 0, 0, 2.6, 0.12, 2.6, 2], [-2.8, 0, 0, 0.6, 4.6, 0.6, 4], [-2.8, 4.6, 0, 4, 3.2, 4, 3], [-2.5, 7.8, 0.3, 2.5, 1.7, 2.5, 3]],
+  planter: [[4.2, 0, 0, 2.4, 1.3, 7, 1, 0, 27], [4.2, 1.3, 0, 2, 1.5, 6.4, 3, 0, 33]],
+  sign: [[-2.9, 0, 0, 0.7, 6.6, 0.7, 2], [-2.9, 6.6, 0, 8.8, 4.4, 0.5, 18, 0, 0]],
+  slab: [[1.7, -2.4, 0, 12, 2.4, 1, 0, 0, 26], [-4.9, -2.4, 0, 1.4, 2.6, 1, 1, 0, 35], [-2.9, 0, 0, 2.6, 0.04, 1, 10, 0, 26]],
+  tree: [[-2.9, 0, 0, 0.7, 4.6, 0.7, 4], [-2.9, 4.2, 0, 5.6, 2.6, 5.6, 3, 0, 33], [-2.7, 6.8, 0.3, 4, 2.2, 4, 3, 0, 33], [-3.1, 9, -0.2, 2.2, 1.4, 2.2, 3, 0, 33]],
 };
-const STREET_KERB = ['lamp', 'bollards', 'tree', 'hydrant', 'lamp', 'jersey', 'bollards', 'hydrant'];
-const STREET_WALL = ['planter', 'bench', 'post'];
+const STREET_KERB = ['lamp', 0, 'tree', 0, 'lamp', 0, 'sign'];
+// Atlas cell -> [u, v, width, height]; the layout is in the atlas script.
+const atlasRect = (c) => {
+  const [x, y, w, h] =
+    c === undefined
+      ? [13, 15, 0, 0]
+      : c < 8
+        ? [(c & 3) * 4, (c >> 2) * 2, 4, 2]
+        : c < 24
+          ? [(c & 3) * 4, 2 + (c >> 2), 4, 1]
+          : c < 26
+            ? [(c - 24) * 8, 8, 8, 2]
+            : c < 30
+              ? [(c - 26) * 4, 10, 4, 4]
+              : [(c - 30) * 2, 14, 2, 2];
+  const pad = w && 0.03;
+  return [(x + pad) / 16, 1 - (y + h - pad) / 16, (w - 2 * pad) / 16, (h - 2 * pad) / 16];
+};
 const towerPositions = (THREE, boxes) => {
   const unit = blockPositions(THREE);
   const out = [];
@@ -1772,6 +1785,29 @@ export const createMidGroundBelt = (options = {}) => {
   const beltMaterial = () => {
     const material = applyBeltShading(makeSurfaceMaterial(THREE, 0xffffff, gradientMap), beltUniforms);
     materials.push(material);
+    return material;
+  };
+
+  // Street atlas (Comeback City): one texture for paving, shopfronts and
+  // signs, addressed by a per-instance rectangle (aAtlas).
+  let streetMap = null;
+  if (track.street && options.streetAtlas) {
+    streetMap = new THREE.TextureLoader().load(options.streetAtlas);
+    streetMap.colorSpace = THREE.SRGBColorSpace;
+    streetMap.anisotropy = 4;
+    textures.push(streetMap);
+  }
+  const atlasMaterial = (material) => {
+    if (streetMap) {
+      const base = material.onBeforeCompile;
+      material.map = streetMap;
+      material.onBeforeCompile = (shader) => {
+        base(shader);
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec4 aAtlas;')
+          .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = aAtlas.xy + uv * aAtlas.zw;');
+      };
+    }
     return material;
   };
 
@@ -2400,11 +2436,13 @@ export const createMidGroundBelt = (options = {}) => {
       const matrices = [];
       const colors = [];
       const windows = [];
+      const cells = [];
       // Paint is a STREET_COLORS index or a THREE.Color (shop walls); `win` is
       // an optional [cell width (negative) or count, rows, strength] grid.
+      // Sign cells (below 24) step through their group with `shift`.
       const put = (kit, sample, side, lateral, stretch = 1, shift = 0, tilt = 0) => {
         const yaw = Math.atan2(sample.tx, sample.tz);
-        kit.forEach(([lat, y0, along, sx, sy, sz, paint, win]) => {
+        kit.forEach(([lat, y0, along, sx, sy, sz, paint, win, cell]) => {
           const off = side * (lateral + lat);
           // Pavement top is 1.4 over the road so it shows above the barrier.
           // Odd slots sit 0.03 higher: neighbouring slabs overlap, never z-fight.
@@ -2416,12 +2454,14 @@ export const createMidGroundBelt = (options = {}) => {
           scratchScale.set(sx, sy, sz * stretch);
           const matrix = composeLean(scratchPos, yaw, tilt, 0, scratchScale).clone();
           const index = paint >= 13 && paint <= 15 ? 13 + ((paint - 13 + shift) % 3) : paint;
+          const rect = atlasRect(cell < 8 ? (cell + shift) & 7 : cell);
           if (paint.isColor || index < STREET_NEON) {
             matrices.push(matrix);
             windows.push(...(win || [0, 0, 0]), win ? Math.floor(random() * 64) : 0);
             colors.push(paint.isColor ? paint : new THREE.Color(STREET_COLORS[index]));
-          } else crownEntries.push({ color: STREET_COLORS[index], matrix });
-          if (!y0 && sy > 0.3) put([[lat, 0, along, sx + 0.9, 0.07, sz + 0.9, 7]], sample, side, lateral);
+            cells.push(...rect);
+          } else crownEntries.push({ color: STREET_COLORS[index], matrix, rect });
+          if (!mobile && !y0 && sy > 0.3) put([[lat, 0, along, sx + 1.6, 0.07, sz + 1.6, lat < -1.6 ? 10 : 0, 0, 36]], sample, side, lateral);
         });
       };
       for (let i = 0; i < count; i += 1) {
@@ -2433,15 +2473,39 @@ export const createMidGroundBelt = (options = {}) => {
         if (band && i / count > band.from - 0.003 && i / count < band.to + 0.003) continue;
         const tilt = -Math.atan2(samplePath(path, (i + 0.5) / count).y - samplePath(path, (i - 0.5) / count).y, pitch);
         const lateral = track.streetLateral + (path[Math.floor((i / count) * path.length)].w || roadHalfWidth * 2) * 0.5;
+        // Landmark gantries over the road: two pylons, a truss and a banner.
+        const gantry = [0.085, 0.245, 0.525, 0.885].findIndex((mark) => i === Math.round(count * mark));
+        if (gantry >= 0) {
+          const span = lateral * 2 - 4;
+          put(
+            [
+              [-3.2, 0, 0, 2.4, 24, 2.4, 2],
+              [3.2 - lateral * 2, 0, 0, 2.4, 24, 2.4, 2],
+              [-1.8, 1, 0, 0.5, 22, 1, 14],
+              [1.8 - lateral * 2, 1, 0, 0.5, 22, 1, 14],
+              [-lateral, 10, 0, span, 1.2, 1.8, 2],
+              [-lateral, 21.2, 0, span, 1.2, 1.8, 2],
+              [-lateral, 9.6, 0, span, 0.4, 2, 13],
+              [-lateral, 11.2, 0, 40, 10, 1, 18, 0, 24 + (gantry & 1)],
+              [-lateral - 22.5, 11.2, 0, 0.8, 10, 0.8, 2],
+              [-lateral + 22.5, 11.2, 0, 0.8, 10, 0.8, 2],
+            ],
+            sample,
+            1,
+            lateral,
+            1,
+            gantry
+          );
+        }
         for (let side = -1; side <= 1; side += 2) {
           const cx = sample.x + sample.nx * side * (lateral + 2);
           const cz = sample.z + sample.nz * side * (lateral + 2);
           if (distanceToPath(path, cx, cz) < lateral - 3 || !clearOfStands(cx, cz, 16)) continue;
           put(STREET_KIT.slab, sample, side, lateral, pitch * 1.1, i, tilt);
-          if (!mobile) put(STREET_KIT.seams, sample, side, lateral, 1, i, tilt);
           // Shop row behind the pavement, square to the road. Every shop rolls
           // its own storeys, depth, frontage, setback, wall colour and roof
-          // line, and gets a glazed front, a door, an awning and a sign.
+          // line. The front is recessed glass between two piers under a fascia
+          // that carries the shop's sign, with a door and a striped awning.
           if (i % (mobile ? 6 : 2) === 0 && random() < 0.92) {
             const storeys = Math.floor(random() * random() * 5);
             const sd = lerp(9, 15, random());
@@ -2452,29 +2516,28 @@ export const createMidGroundBelt = (options = {}) => {
             const top = 5.2 + storeys * 3.4;
             const reach = lateral + mid;
             const wall = new THREE.Color(STREET_SHOPS[Math.floor(random() * 7)]).multiplyScalar(lerp(0.8, 1.15, random()));
-            const neon = 13 + Math.floor(random() * 3);
+            const pier = wall.clone().multiplyScalar(1.35);
             const trim = [5, 6, 3, 9, 8][Math.floor(random() * 5)];
-            const door = sl * lerp(-0.15, 0.15, random());
+            const glass = [12, 17, 12, 13][Math.floor(random() * 4)];
+            const name = 8 + Math.floor(random() * 16);
             const roof = random();
-            const bays = Array.from({ length: Math.round(sl / 5) }, () => [12, 17, 12, 13][Math.floor(random() * 4)]);
             if (distanceToPath(path, sample.x + sample.nx * side * reach, sample.z + sample.nz * side * reach) > reach - 2) {
               put(
                 [
-                  [mid, -2.4, 0, sd, 7.6, sl, wall.clone().multiplyScalar(0.7)],
-                  // Glazing in bays with wall showing between them, a transom
-                  // bar across, and the door proud of both.
-                  ...bays.map((glass, bay) => [front - 0.1, 0.9, sl * 0.84 * ((bay + 0.5) / bays.length - 0.5), 0.3, 2.4, (sl * 0.84) / bays.length - 0.7, glass]),
-                  [front - 0.3, 2.5, 0, 0.2, 0.2, sl * 0.84, 2],
-                  [front - 0.35, 0, door, 0.4, 3.3, 2.2, trim],
-                  [front - 1.5, 3.5, 0, 3, 0.3, sl * 0.86, trim],
-                  [front - 2.9, 3.05, 0, 0.2, 0.5, sl * 0.86, 8],
-                  [front - 0.2, 4.05, 0, 0.4, 0.9, sl * lerp(0.35, 0.75, random()), neon],
-                  [front - 0.45, 4.35, 0, 0.1, 0.3, sl * 0.22, 16],
-                  [mid + step * 0.5, 5.2, 0, sd - step, storeys * 3.4, sl - step, wall, [-2.3, storeys, 1.05]],
-                  [mid + step * 0.5, top, 0, sd - step + 0.6, 0.6, sl - step + 0.6, roof > 0.7 ? neon : wall.clone().multiplyScalar(1.5)],
-                  roof < 0.3
-                    ? [mid, top + 0.6, sl * 0.2, 3, 2.6, 3, 2]
-                    : [front + step + 0.6, top + 0.6, 0, 0.4, roof < 0.55 ? 3.4 : 0, sl * 0.6, neon === 15 ? 13 : neon + 1],
+                  [mid, -2.4, 0, sd, 7.6, sl, wall.clone().multiplyScalar(0.7), 0, 27],
+                  [front - 0.05, 0.4, sl * -0.25, 0.3, 3, sl * 0.36, glass, 0, 28],
+                  [front - 0.05, 0.4, sl * 0.25, 0.3, 3, sl * 0.36, glass, 0, 29],
+                  [front - 0.2, -0.01, 0, 0.5, 3.3, 2.4, trim, 0, 30],
+                  [front - 0.3, -0.01, sl * -0.47, 0.8, 5.2, sl * 0.07, pier],
+                  [front - 0.3, -0.01, sl * 0.47, 0.8, 5.2, sl * 0.07, pier],
+                  [front - 0.3, 3.7, 0, 0.7, 1.5, sl * 0.88, pier, 0, 27],
+                  [front - 0.7, 3.65, 0, 0.3, 1.6, 6.4, 18, 0, name],
+                  [front - 1.6, 3.4, 0, 3, 0.3, sl * 0.86, trim, 0, 31],
+                  [front - 3, 2.9, 0, 0.2, 0.6, sl * 0.86, trim, 0, 32],
+                  [front, -0.01, 0, 3.4, 0.07, sl, 0, 0, 36],
+                  [mid + step * 0.5, 5.2, 0, sd - step, storeys * 3.4, sl - step, wall, [-2.3, storeys, 1.05], 27],
+                  [mid + step * 0.5, top, 0, sd - step + 0.6, 0.6, sl - step + 0.6, roof > 0.7 ? 13 + (name % 3) : wall.clone().multiplyScalar(1.5)],
+                  ...(roof < 0.3 ? [[mid, top + 0.6, sl * 0.2, 3, 2.6, 3, 2]] : roof < 0.6 ? [[front + step + 1, top + 0.6, 0, 0.5, 3.6, 7.2, 18, 0, name & 7]] : []),
                 ],
                 sample,
                 side,
@@ -2483,18 +2546,14 @@ export const createMidGroundBelt = (options = {}) => {
             }
           }
           const kerb = (i + (side > 0 ? 3 : 0)) % 8;
-          if (!mobile || !(kerb & 1)) put(STREET_KIT[STREET_KERB[kerb]], sample, side, lateral, 1, i >> 3);
-          if (mobile) continue;
-          if (i % 16 === (side > 0 ? 3 : 11)) put(STREET_KIT.sign, sample, side, lateral, 1, i >> 4);
-          put(STREET_KIT[STREET_WALL[(i + side + 1) % 4]] || [], sample, side, lateral);
+          put(STREET_KIT[STREET_KERB[kerb]] || [], sample, side, lateral, 1, i >> 3);
+          if (!mobile) put(STREET_KIT[['planter', 'bench'][(i + side + 1) % 4]] || [], sample, side, lateral);
         }
       }
       if (matrices.length) {
-        const mesh = new THREE.InstancedMesh(
-          instanceGeometry(blockGeometry, windows, new Array(matrices.length).fill(0)),
-          beltMaterial(),
-          matrices.length
-        );
+        const geometry = instanceGeometry(blockGeometry, windows, new Array(matrices.length).fill(0));
+        geometry.setAttribute('aAtlas', new THREE.InstancedBufferAttribute(Float32Array.from(cells), 4));
+        const mesh = new THREE.InstancedMesh(geometry, atlasMaterial(beltMaterial()), matrices.length);
         matrices.forEach((matrix, index) => {
           mesh.setMatrixAt(index, matrix);
           mesh.setColorAt(index, colors[index]);
@@ -2504,9 +2563,15 @@ export const createMidGroundBelt = (options = {}) => {
     }
 
     if (crownEntries.length) {
-      const material = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true });
+      const material = atlasMaterial(new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true }));
       materials.push(material);
-      const mesh = new THREE.InstancedMesh(blockGeometry, material, crownEntries.length);
+      const geometry = blockGeometry.clone();
+      geometry.setAttribute(
+        'aAtlas',
+        new THREE.InstancedBufferAttribute(Float32Array.from(crownEntries.flatMap((entry) => entry.rect || atlasRect())), 4)
+      );
+      geometries.push(geometry);
+      const mesh = new THREE.InstancedMesh(geometry, material, crownEntries.length);
       crownEntries.forEach((entry, index) => {
         mesh.setMatrixAt(index, entry.matrix);
         mesh.setColorAt(index, scratchColor.set(entry.color));
