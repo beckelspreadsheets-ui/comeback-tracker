@@ -24,11 +24,19 @@ Comeback City only, `createMidGroundBelt.js` plus one option in the monolith
   untextured box (posts, piers, trunks, neon) drew at a quarter of its
   colour. It now points at the white cell. Atlas meshes stay hidden until
   the texture has loaded.
-- JS 568.47 of 570 KiB. Desktop triangles 2.10M -> 2.18M, draw calls
-  unchanged (605). Phones: no terraces, line or landmarks; fewer kerb props.
-- Not done: far-tower haze and the yellow rim are unchanged; the line runs
-  through any tower the push-out could not move; nothing crosses the road
-  except the four gantries.
+- JS 568.47 of 570 KiB. Desktop triangles 2.10M -> 2.18M (2.16M after the
+  fix pass), draw calls unchanged (605). Phones: no terraces, line or landmarks; fewer kerb props.
+- Fix pass: the line moved out to the flat band's edge plus 16 (about 96
+  from the centre, past the monolith's trackside buildings) and up to 28;
+  ring masses keep their whole footprint outside it; shops stop at three
+  upper storeys. Landmarks are dark with lit windows. The monolith's
+  scattered roadside props (globe lamps, tree crowns, cones) are off on this
+  track: they stood inside the shop row and showed over the roofs as floating
+  lights. No shop stands in front of a district portal. JS 568.54 KiB, draw
+  calls 605 -> 447.
+- Not done: far-tower haze and the yellow rim are unchanged; landmarks more
+  than about 500 units off still fade to the fog colour; nothing crosses the
+  road except the four gantries.
 
 ## 2026-12-15 — gauntlet r3: Comeback City street atlas, real signs, gantries
 

@@ -6700,7 +6700,10 @@ const addDistrictsAndProps = (world, sampler, loader, trackDef, trackVisuals = r
   // by spending those 84 where the camera is turned across it.
   const scatterRuns = dressingCount(sampler, 121, 24, 84);
   const dressingDensity = buildDressingDensity(sampler);
-  if (trackDef.dressing?.roadsideProps) for (let index = 0; index < scatterRuns; index += 1) {
+  // Not on a street track (palette.ground.paving): its shop row stands in the
+  // same band, so these lamps and tree crowns showed over the roofs with
+  // their posts hidden, as lights floating in mid-air.
+  if (trackDef.dressing?.roadsideProps && !trackDef.palette?.ground?.paving) for (let index = 0; index < scatterRuns; index += 1) {
     const progress = dressingProgressAt(dressingDensity, 0.035 + index / scatterRuns);
     // Skip the deck: a prop anchored on the viaduct is planted at deck height,
     // 40 units in the air beside the road. See onElevatedSpan.

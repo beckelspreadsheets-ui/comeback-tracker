@@ -1289,9 +1289,9 @@ const STREET_KIT = {
   slab: [[1.7, -2.4, 0, 12, 2.4, 1, 0, 0, 26], [-4.9, -2.4, 0, 1.4, 2.6, 1, 1, 0, 35], [-2.9, 0, 0, 2.6, 0.04, 1, 10, 0, 26]],
   cypress: [[-2.9, 0, 0, 0.6, 2, 0.6, 4], [-2.9, 1.8, 0, 2.5, 8, 2.5, 3, 0, 33], [-2.9, 2, 0, 2.5, 8.4, 2.5, 3, 0, 33, 0.8], [-2.9, 10, 0, 1.4, 1.8, 1.4, 3, 0, 33]],
   // Deck, parapet light and pier of the elevated line; a rail car.
-  rail: [[0, 19, 0, 6, 2.2, 1, 10, 0, 27], [-3.1, 20, 0, 0.2, 0.5, 1, 14]],
-  railCar: [[0, 21, 0, 3.8, 3.8, 11, 8, [-1.7, 1, 1.2]], [0, 22.2, 0, 4, 0.5, 11.2, 14]],
-  railPier: [[0, -6, 0, 2.4, 25, 2.4, 11], [0, 17.6, 0, 5, 1.4, 3, 11]],
+  rail: [[0, 28, 0, 6, 2.2, 1, 10, 0, 27], [-3.1, 29, 0, 0.2, 0.5, 1, 14]],
+  railCar: [[0, 30, 0, 3.8, 3.8, 11, 8, [-1.7, 1, 1.2]], [0, 31.2, 0, 4, 0.5, 11.2, 14]],
+  railPier: [[0, -40, 0, 2.4, 68, 2.4, 11], [0, 26.6, 0, 5, 1.4, 3, 11]],
   // Canopies are two boxes a quarter turn apart, so they read as round.
   tree: [[-2.9, 0, 0, 0.7, 4.6, 0.7, 4], [-2.9, 4, 0, 4.8, 3.4, 4.8, 3, 0, 33], [-2.9, 4.2, 0, 4.8, 3, 4.8, 3, 0, 33, 0.8], [-2.9, 7, 0, 3, 2.2, 3, 3, 0, 33], [-2.9, 7.2, 0, 3, 1.8, 3, 3, 0, 33, 0.8]],
 };
@@ -2079,8 +2079,9 @@ export const createMidGroundBelt = (options = {}) => {
   const terrain = track.street && options.terrain;
   const groundAt = (x, z, r = 0) =>
     terrain ? Math.min(...[0, 1, 2, 3, 4].map((k) => terrain.solve(x + (k & 1) * (2 - k) * r, z + (~k & 1) * (k - 2) * r * 0.5).terrainLift)) : groundY;
-  // Centre distance of the elevated line that runs behind the shop row.
-  const railAt = terrain && !mobile ? terrain.terrainInner - 3 : 0;
+  // Centre distance of the elevated line: outside the shop row and the
+  // monolith's trackside buildings (64 out, footprints to 40).
+  const railAt = terrain && !mobile ? terrain.terrainInner + 16 : 0;
   if (hasPath) {
     const ringPlan = mobile ? RING_PLAN_MOBILE : RING_PLAN;
     const steps = mobile ? 40 : 80;
@@ -2255,7 +2256,7 @@ export const createMidGroundBelt = (options = {}) => {
             ? Math.max(halfExtent, Math.max(width, depth) * COLLAR_SPREAD * Math.SQRT1_2)
             : Math.max(halfExtent, isMast ? MAST_FOOTING * Math.SQRT1_2 : 0);
           // Street tracks keep the masses outside the elevated line.
-          const needed = Math.max(ring.clearance, roadHalfWidth + BELT_ROAD_MARGIN + reserved, railAt ? railAt + 4 + reserved * 0.7 : 0);
+          const needed = Math.max(ring.clearance, roadHalfWidth + BELT_ROAD_MARGIN + reserved, railAt ? railAt + 4 + reserved * 1.2 : 0);
           let reach = distanceToPath(path, x, z);
           for (let pushOut = 0; pushOut < 3 && reach < needed; pushOut += 1) {
             const stepOut = needed - reach + 1;
@@ -2465,6 +2466,8 @@ export const createMidGroundBelt = (options = {}) => {
       const windows = [];
       const cells = [];
       let signs = 0;
+      // District portals (monolith) stand in the shop row: no shop in front.
+      const anchors = options.trackDef?.course?.districtAnchors || [];
       // Paint is a STREET_COLORS index or a THREE.Color (shop walls); `win` is
       // an optional [cell width (negative) or count, rows, strength] grid.
       // Sign cells (below 24) step through their group with `shift`.
@@ -2529,7 +2532,7 @@ export const createMidGroundBelt = (options = {}) => {
         // far ground (level 0) whatever the road's height here.
         if (!mobile && i % 81 === 40) {
           const kind = ((i / 81) | 0) % 3;
-          const hue = new THREE.Color(['#27c9d6', '#e0409c', '#f08a3c'][kind]);
+          const hue = new THREE.Color(['#0a4a58', '#4a1040', '#221a5c'][kind]);
           put(
             STREET_LANDMARKS[kind].map(([lat, y0, sx, sy, sz, turn]) => [lat, y0 - sample.y - 9, 0, sx, sy, sz, hue, sx > 8 && [-5, sy / 4, 1.1], 27, turn]),
             sample,
@@ -2546,8 +2549,8 @@ export const createMidGroundBelt = (options = {}) => {
           // its own storeys, depth, frontage, setback, wall colour and roof
           // line. The front is recessed glass between two piers under a fascia
           // that carries the shop's sign, with a door and a striped awning.
-          if (i % (mobile ? 6 : 2) === 0 && random() < 0.92) {
-            const storeys = Math.floor(random() * random() * 5);
+          if (i % (mobile ? 6 : 2) === 0 && random() < 0.92 && !anchors.some((anchor) => Math.abs(anchor.progress - i / count) < 0.003)) {
+            const storeys = Math.floor(random() * random() * 4);
             const sd = lerp(9, 15, random());
             const sl = pitch * lerp(1.1, 2.1, random());
             const front = 6.2 + (random() < 0.4 ? 3 : 0);
@@ -2577,7 +2580,7 @@ export const createMidGroundBelt = (options = {}) => {
                   [front, -0.01, 0, 3.4, 0.07, sl, 0, 0, 36],
                   [mid + step * 0.5, 5.2, 0, sd - step, storeys * 3.4, sl - step, wall, [-2.3, storeys, 1.05], 27],
                   [mid + step * 0.5, top, 0, sd - step + 0.6, 0.6, sl - step + 0.6, roof > 0.7 ? 13 + (name % 3) : wall.clone().multiplyScalar(1.5)],
-                  ...(roof < 0.3 ? [[mid, top + 0.6, sl * 0.2, 3, 2.6, 3, 2]] : roof < 0.6 ? [[front + step + 1, top + 0.6, 0, 0.5, 3.6, 7.2, 18, 0, (signs += 3) & 7]] : []),
+                  ...(roof < 0.3 ? [[mid, top + 0.6, sl * 0.2, 3, 2.6, 3, 2]] : roof < 0.6 && storeys < 3 ? [[front + step + 1, top + 0.6, 0, 0.5, 3.6, 7.2, 18, 0, (signs += 3) & 7]] : []),
                 ],
                 sample,
                 side,
@@ -2599,7 +2602,7 @@ export const createMidGroundBelt = (options = {}) => {
               return distanceToPath(path, x, z) > d - 3 && clearOfStands(x, z, room) && terrain.solve(x, z).terrainLift - sample.y - 1.4;
             };
             for (let k = 0; k < 4; k += 1) {
-              const d = railAt + 8 + k * 10;
+              const d = railAt - 11 + k * 10;
               const top = clear(d + 5, 0);
               if (top > 1.5) put([[d - lateral, top - 12, 0, 10, 12, 1, k & 1 ? 11 : 4, [-3.6, 2, k & 1 && 0.6], 27], [d - lateral - 4, top, 0, 1.8, 1.4, 1, 3, 0, 33]], sample, side, lateral, pitch * 1.8, i, tilt);
             }
