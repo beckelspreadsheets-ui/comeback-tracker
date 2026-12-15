@@ -124,6 +124,9 @@ export const COMEBACK_CITY_TRACK = Object.freeze({
     // and that is what puts the warm haze around the ONE sun instead of
     // around five painted ones.
     backdropGlow: [0.26, 0.12],
+    // The painted near strip was seven repeats of the same curved fin towers.
+    // The belt's own towers are the mid layer now.
+    backdropNear: false,
     // Aerial perspective for the fog-exempt backdrop rings. Measured cause: a
     // vertical scan at x=200 went rgb(0,0,44) skyline / rgb(169,103,53) ground
     // across four pixels, and every tower at every depth carried the same
@@ -182,6 +185,8 @@ export const COMEBACK_CITY_TRACK = Object.freeze({
       // a normal attribute is the same size whatever is in it. `displace` stays
       // at 0.22 on purpose — every roadside prop is planted at this plane's own
       // height, and moving the geometry is what sinks and floats them.
+      // Paved lots, kerb lines and slab joints (ground-paving-v1 in addTrack).
+      paving: true,
       relief: { displace: 0.22, normalAmplitude: 30 },
       repeat: 38,
       speckles: [

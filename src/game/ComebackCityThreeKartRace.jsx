@@ -4918,6 +4918,35 @@ uniform vec3 uRoadWetColor;`,
   ground.position.y = GROUND_BASE_Y;
   ground.receiveShadow = true;
   world.add(setFlatTransform(ground));
+  if (palette.ground?.paving) {
+    // City verge (gauntlet r1): the ground beside the road read as one flat
+    // plane. World-space paving: lots that differ in value, light kerb lines
+    // between them and slab joints near the camera. Faded out with distance so
+    // nothing goes sub-pixel.
+    addShaderInjection(ground.material, {
+      fragmentAnchor: '#include <color_fragment>',
+      fragmentChunk: /* glsl */ `
+	vec2 paveId = floor(vPaveXZ / 46.0);
+	float paveRand = fract(sin(dot(paveId, vec2(41.3, 289.1))) * 43758.5453);
+	float paveFar = 1.0 - smoothstep(170.0, 420.0, vViewPosition.z);
+	vec2 paveEdge = (0.5 - abs(fract(vPaveXZ / 46.0) - 0.5)) * 46.0;
+	float paveStreet = 1.0 - smoothstep(2.6, 2.9, min(paveEdge.x, paveEdge.y));
+	float paveKerb = (1.0 - smoothstep(3.0, 3.5, min(paveEdge.x, paveEdge.y))) * (1.0 - paveStreet);
+	vec2 paveTile = abs(fract(vPaveXZ / 5.5) - 0.5);
+	float paveJoint = smoothstep(0.468, 0.488, max(paveTile.x, paveTile.y)) * (1.0 - smoothstep(40.0, 120.0, vViewPosition.z));
+	vec3 paveLot = mix(vec3(1.9, 1.6, 2.2), vec3(0.9, 1.6, 1.5), step(0.72, paveRand)) * (0.7 + 0.9 * fract(paveRand * 7.3));
+	paveLot = mix(paveLot, vec3(0.55, 0.52, 0.72), paveStreet);
+	paveLot *= 1.0 - 0.3 * paveJoint * (1.0 - paveStreet);
+	paveLot += vec3(2.0, 1.7, 2.2) * paveKerb;
+	diffuseColor.rgb *= mix(vec3(1.0), paveLot, paveFar);`,
+      fragmentPars: 'varying vec2 vPaveXZ;',
+      name: 'ground-paving-v1',
+      uniforms: {},
+      vertexAnchor: '#include <project_vertex>',
+      vertexChunk: 'vPaveXZ = (modelMatrix * vec4(transformed, 1.0)).xz;',
+      vertexPars: 'varying vec2 vPaveXZ;',
+    });
+  }
 
   const buildProgressRibbon = ({
     color,
@@ -8631,7 +8660,7 @@ const createScene = ({
     );
     // The near silhouette row carries no sun, so it drops the mirroring that
     // made the skyline bilaterally symmetric about every tile boundary.
-    addBackdropRing(
+    if (palette.backdropNear !== false) addBackdropRing(
       skyLab.near || strips.near,
       {
         deSun: null,

@@ -1,5 +1,25 @@
 # RESUME HERE — Penguin Kart game
 
+## 2026-12-15 — gauntlet r1: Comeback City street kit and skyline
+
+Comeback City only, all in `createMidGroundBelt.js` (`street: true` tuning)
+plus one ground shader. Desktop Chromium captures only; **phone frame rate
+is unmeasured**.
+
+- Verge: kerbed sidewalk both sides of the lap, lamps, planters, benches,
+  bollards, roadside signs (`STREET_KIT` box tables) and a shop row with lit
+  shopfronts, neon fascias and awnings. One new instanced mesh; the neon
+  parts ride in the existing crown mesh. The kit stands at the road's height
+  and skips the bridge band. Phones get the pavement, lamps, planters and
+  half the shops.
+- Ground: `ground-paving-v1` injection (`palette.ground.paving`): lots, kerb
+  lines, slab joints, faded with distance.
+- Towers: all blocks now (no fins), eight tower outlines, teal/magenta tint,
+  small framed panes with floor lines, podium with shopfront and marquee.
+- The painted near backdrop strip (`cc-near.webp`, the repeated curved fins)
+  is off on this track (`palette.backdropNear: false`). Net draw calls: 0.
+- JS 569.0 of 570 KiB: about 1 KiB left.
+
 ## 2026-12-11 — visual slice: wet road on Comeback City, lit Hero Kart lamps
 
 Owner asked for a visual audit, then approved a first slice. Choices made:
