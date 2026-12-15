@@ -2260,8 +2260,21 @@ export const createMidGroundBelt = (options = {}) => {
               Math.floor(random() * 64)
             );
             if (tower || (spec.crownShare > 0 && random() < spec.crownShare)) {
-              scratchPos.set(x, groundY + height + spec.crownHeight * 0.6, z);
-              scratchScale.set(width * spec.crownInset, spec.crownHeight, depth * spec.crownInset);
+              // The crown sits on the tower's own roof: the highest box of its
+              // outline that is not a mast, at that box's centre and footprint.
+              // Sized from the whole cell it overhung every stepped tower.
+              const variant = (drawShape - shapeId) / SHAPE_VARIANT_STRIDE;
+              const [rx, rz, rw, rd, , rt] = variant
+                ? TOWERS[(variant - 1) % TOWERS.length].reduce((best, box) => (Math.min(box[2], box[3]) > 15 && box[5] > best[5] ? box : best))
+                : [50, 50, 100, 100, 0, 100];
+              const lx = (rx * 0.01 - 0.5) * width;
+              const lz = (rz * 0.01 - 0.5) * depth;
+              scratchPos.set(
+                x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
+                groundY + height * rt * 0.01 + spec.crownHeight * 0.6,
+                z - lx * Math.sin(yaw) + lz * Math.cos(yaw)
+              );
+              scratchScale.set(width * rw * 0.01 * spec.crownInset, spec.crownHeight, depth * rd * 0.01 * spec.crownInset);
               crownEntries.push({
                 color: track.crown.colors[Math.floor(random() * track.crown.colors.length) % track.crown.colors.length],
                 matrix: composeYaw(scratchPos, yaw, scratchScale).clone(),
