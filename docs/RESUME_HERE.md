@@ -1,5 +1,35 @@
 # RESUME HERE — Penguin Kart game
 
+## 2026-12-15 — gauntlet r4: Comeback City terraces, elevated line, landmarks
+
+Comeback City only, `createMidGroundBelt.js` plus one option in the monolith
+(`terrain: world.userData.groundTerrain`). Desktop Chromium captures only;
+**phone frame rate and the phone tier's look are unmeasured**.
+
+- The grey slope at 56-68% of the lap is the ground mesh climbing out of the
+  valley (road at -26, ground back at 0 some 40 units past the flat band).
+  Belt masses stood at 0 whatever the ground did, so they floated there and
+  were buried on the hill. `groundAt` now stands every street-track mass on
+  the terrain (lowest of five points), and where the ground climbs away from
+  the road it is stepped into four planted terrace walls with window bays.
+- Elevated line (`railAt`, the flat band's edge less 3): deck, pink light
+  strip, piers every second slot and a three-car train every 70 slots, both
+  sides, the whole lap bar the bridge. Ring masses keep outside it.
+- Twelve far landmarks (`STREET_LANDMARKS`: twisted stack, gate, stepped
+  pyramid; every 81 slots, 250 units out, on the side with room).
+- Kerb: 13-slot uneven rhythm with jittered positions, round trees and
+  cypresses (kit rows take a tenth value, a turn about the vertical),
+  billboard and roof-sign artwork steps by 3 so neighbours differ.
+- `atlasRect()` with no cell pointed at the contact-shadow cell, so every
+  untextured box (posts, piers, trunks, neon) drew at a quarter of its
+  colour. It now points at the white cell. Atlas meshes stay hidden until
+  the texture has loaded.
+- JS 568.47 of 570 KiB. Desktop triangles 2.10M -> 2.18M, draw calls
+  unchanged (605). Phones: no terraces, line or landmarks; fewer kerb props.
+- Not done: far-tower haze and the yellow rim are unchanged; the line runs
+  through any tower the push-out could not move; nothing crosses the road
+  except the four gantries.
+
 ## 2026-12-15 — gauntlet r3: Comeback City street atlas, real signs, gantries
 
 Comeback City only. Desktop Chromium captures only; **phone frame rate and

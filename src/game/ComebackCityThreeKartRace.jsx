@@ -8776,6 +8776,7 @@ const createScene = ({
     // to, without a second round of contract negotiation mid-wave.
     sampler,
     streetAtlas: streetAtlasUrl,
+    terrain: world.userData.groundTerrain,
     trackDef,
     trackKey: trackDef.key,
     THREE,

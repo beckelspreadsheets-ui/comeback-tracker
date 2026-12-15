@@ -1287,14 +1287,27 @@ const STREET_KIT = {
   planter: [[4.2, 0, 0, 2.4, 1.3, 7, 1, 0, 27], [4.2, 1.3, 0, 2, 1.5, 6.4, 3, 0, 33]],
   sign: [[-2.9, 0, 0, 0.7, 6.6, 0.7, 2], [-2.9, 6.6, 0, 8.8, 4.4, 0.5, 18, 0, 0]],
   slab: [[1.7, -2.4, 0, 12, 2.4, 1, 0, 0, 26], [-4.9, -2.4, 0, 1.4, 2.6, 1, 1, 0, 35], [-2.9, 0, 0, 2.6, 0.04, 1, 10, 0, 26]],
-  tree: [[-2.9, 0, 0, 0.7, 4.6, 0.7, 4], [-2.9, 4.2, 0, 5.6, 2.6, 5.6, 3, 0, 33], [-2.7, 6.8, 0.3, 4, 2.2, 4, 3, 0, 33], [-3.1, 9, -0.2, 2.2, 1.4, 2.2, 3, 0, 33]],
+  cypress: [[-2.9, 0, 0, 0.6, 2, 0.6, 4], [-2.9, 1.8, 0, 2.5, 8, 2.5, 3, 0, 33], [-2.9, 2, 0, 2.5, 8.4, 2.5, 3, 0, 33, 0.8], [-2.9, 10, 0, 1.4, 1.8, 1.4, 3, 0, 33]],
+  // Deck, parapet light and pier of the elevated line; a rail car.
+  rail: [[0, 19, 0, 6, 2.2, 1, 10, 0, 27], [-3.1, 20, 0, 0.2, 0.5, 1, 14]],
+  railCar: [[0, 21, 0, 3.8, 3.8, 11, 8, [-1.7, 1, 1.2]], [0, 22.2, 0, 4, 0.5, 11.2, 14]],
+  railPier: [[0, -6, 0, 2.4, 25, 2.4, 11], [0, 17.6, 0, 5, 1.4, 3, 11]],
+  // Canopies are two boxes a quarter turn apart, so they read as round.
+  tree: [[-2.9, 0, 0, 0.7, 4.6, 0.7, 4], [-2.9, 4, 0, 4.8, 3.4, 4.8, 3, 0, 33], [-2.9, 4.2, 0, 4.8, 3, 4.8, 3, 0, 33, 0.8], [-2.9, 7, 0, 3, 2.2, 3, 3, 0, 33], [-2.9, 7.2, 0, 3, 1.8, 3, 3, 0, 33, 0.8]],
 };
-const STREET_KERB = ['lamp', 0, 'tree', 0, 'lamp', 0, 'sign'];
+const STREET_KERB = ['lamp', 0, 'tree', 'sign', 0, 'cypress', 'lamp', 0, 0, 'tree', 0, 'lamp', 'cypress'];
+// Far landmarks, one per colour: a twisted stack, a gate and a stepped
+// pyramid. Rows are [lateral, floor, size x, size y, size z, turn].
+const STREET_LANDMARKS = [
+  [[0, 0, 36, 40, 36], [0, 40, 36, 40, 36, 0.8], [0, 80, 36, 40, 36], [0, 120, 36, 40, 36, 0.8], [0, 160, 36, 40, 36], [0, 200, 4, 50, 4]],
+  [[-32, 0, 20, 170, 30], [32, 0, 20, 170, 30], [0, 170, 84, 30, 30], [0, 110, 44, 8, 12], [0, 200, 50, 4, 14]],
+  [[0, 0, 100, 34, 100], [0, 34, 76, 34, 76], [0, 68, 52, 34, 52], [0, 102, 28, 34, 28], [0, 136, 5, 50, 5]],
+];
 // Atlas cell -> [u, v, width, height]; the layout is in the atlas script.
 const atlasRect = (c) => {
   const [x, y, w, h] =
     c === undefined
-      ? [13, 15, 0, 0]
+      ? [15, 15, 0, 0]
       : c < 8
         ? [(c & 3) * 4, (c >> 2) * 2, 4, 2]
         : c < 24
@@ -1791,8 +1804,11 @@ export const createMidGroundBelt = (options = {}) => {
   // Street atlas (Comeback City): one texture for paving, shopfronts and
   // signs, addressed by a per-instance rectangle (aAtlas).
   let streetMap = null;
+  const atlasMaterials = [];
   if (track.street && options.streetAtlas) {
-    streetMap = new THREE.TextureLoader().load(options.streetAtlas);
+    // Atlas meshes stay hidden until the texture is in (or has failed).
+    const show = () => atlasMaterials.forEach((material) => (material.visible = true));
+    streetMap = new THREE.TextureLoader().load(options.streetAtlas, show, undefined, show);
     streetMap.colorSpace = THREE.SRGBColorSpace;
     streetMap.anisotropy = 4;
     textures.push(streetMap);
@@ -1801,6 +1817,8 @@ export const createMidGroundBelt = (options = {}) => {
     if (streetMap) {
       const base = material.onBeforeCompile;
       material.map = streetMap;
+      material.visible = false;
+      atlasMaterials.push(material);
       material.onBeforeCompile = (shader) => {
         base(shader);
         shader.vertexShader = shader.vertexShader
@@ -2056,6 +2074,13 @@ export const createMidGroundBelt = (options = {}) => {
     : null;
 
   const crownEntries = [];
+  // Street tracks stand everything on the real ground (the terrain follows the
+  // road's grade near it): the lowest of the centre and four points `r` away.
+  const terrain = track.street && options.terrain;
+  const groundAt = (x, z, r = 0) =>
+    terrain ? Math.min(...[0, 1, 2, 3, 4].map((k) => terrain.solve(x + (k & 1) * (2 - k) * r, z + (~k & 1) * (k - 2) * r * 0.5).terrainLift)) : groundY;
+  // Centre distance of the elevated line that runs behind the shop row.
+  const railAt = terrain && !mobile ? terrain.terrainInner - 3 : 0;
   if (hasPath) {
     const ringPlan = mobile ? RING_PLAN_MOBILE : RING_PLAN;
     const steps = mobile ? 40 : 80;
@@ -2229,7 +2254,8 @@ export const createMidGroundBelt = (options = {}) => {
           const reserved = spec.collar
             ? Math.max(halfExtent, Math.max(width, depth) * COLLAR_SPREAD * Math.SQRT1_2)
             : Math.max(halfExtent, isMast ? MAST_FOOTING * Math.SQRT1_2 : 0);
-          const needed = Math.max(ring.clearance, roadHalfWidth + BELT_ROAD_MARGIN + reserved);
+          // Street tracks keep the masses outside the elevated line.
+          const needed = Math.max(ring.clearance, roadHalfWidth + BELT_ROAD_MARGIN + reserved, railAt ? railAt + 4 + reserved * 0.7 : 0);
           let reach = distanceToPath(path, x, z);
           for (let pushOut = 0; pushOut < 3 && reach < needed; pushOut += 1) {
             const stepOut = needed - reach + 1;
@@ -2238,6 +2264,7 @@ export const createMidGroundBelt = (options = {}) => {
             reach = distanceToPath(path, x, z);
           }
           if (reach < needed || !clearOfStands(x, z, ring.standClearance)) continue;
+          const gy = groundAt(x, z, halfExtent * 0.6);
 
           // Sight-line cap. A mass can clear the road and still stand as a wall
           // in front of the sky: at 70 units a 91-unit berg subtends 52 degrees
@@ -2258,7 +2285,7 @@ export const createMidGroundBelt = (options = {}) => {
 
           if (shapeId === SHAPE.BLOCK) {
             yaw = (random() - 0.5) * 0.7;
-            scratchPos.set(x, groundY + height * 0.5, z);
+            scratchPos.set(x, gy + height * 0.5, z);
             scratchScale.set(width, height, depth);
             matrices.push(composeYaw(scratchPos, yaw, scratchScale).clone());
             // Window grid in WORLD units so a 20-unit block and a 90-unit
@@ -2307,7 +2334,7 @@ export const createMidGroundBelt = (options = {}) => {
               const lz = (rz * 0.01 - 0.5) * depth;
               scratchPos.set(
                 x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
-                groundY + height * rt * 0.01 + spec.crownHeight * 0.6,
+                gy + height * rt * 0.01 + spec.crownHeight * 0.6,
                 z - lx * Math.sin(yaw) + lz * Math.cos(yaw)
               );
               scratchScale.set(width * rw * 0.01 * spec.crownInset, spec.crownHeight, depth * rd * 0.01 * spec.crownInset);
@@ -2317,7 +2344,7 @@ export const createMidGroundBelt = (options = {}) => {
               });
             }
           } else {
-            scratchPos.set(x, groundY + height * 0.5, z);
+            scratchPos.set(x, gy + height * 0.5, z);
             scratchScale.set(width, height, depth);
             matrices.push(
               composeLean(scratchPos, random() * Math.PI * 2, (random() - 0.5) * 0.16, (random() - 0.5) * 0.16, scratchScale).clone()
@@ -2331,7 +2358,7 @@ export const createMidGroundBelt = (options = {}) => {
           // with no base or fixture". A lamp standard has a plinth; this is one,
           // and it costs one matrix in a mesh that is already being drawn.
           if (isMast) {
-            scratchPos.set(x, groundY + 0.8, z);
+            scratchPos.set(x, gy + 0.8, z);
             scratchScale.set(MAST_FOOTING, 1.6, MAST_FOOTING);
             matrices.push(composeYaw(scratchPos, yaw, scratchScale).clone());
             colors.push(instanceColor.clone().multiplyScalar(0.7));
@@ -2352,13 +2379,13 @@ export const createMidGroundBelt = (options = {}) => {
             const ph = clamp(height * 0.1, 3.6, 6);
             const neon = track.crown.colors;
             const accent = neon[Math.floor(random() * neon.length) % neon.length];
-            scratchPos.set(x, groundY + ph * 0.5, z);
+            scratchPos.set(x, gy + ph * 0.5, z);
             scratchScale.set(width * 1.16, ph, depth * 1.16);
             matrices.push(composeYaw(scratchPos, yaw, scratchScale).clone());
             colors.push(instanceColor.clone().multiplyScalar(1.5));
             instanceShapes.push(SHAPE.BLOCK);
             windows.push(-3.2, 1, 1.15, Math.floor(random() * 64));
-            scratchPos.y = groundY + ph;
+            scratchPos.y = gy + ph;
             scratchScale.set(width * 1.2, 0.5, depth * 1.2);
             crownEntries.push({ color: accent, matrix: composeYaw(scratchPos, yaw, scratchScale).clone() });
             if (random() < 0.6) {
@@ -2368,7 +2395,7 @@ export const createMidGroundBelt = (options = {}) => {
               const sx = Math.sin(yaw) * fz * depth * 0.56;
               const sz = Math.cos(yaw) * fz * depth * 0.56;
               [[sw, 3.4, 0.5, 1.9, accent], [sw * 0.7, 0.5, 0.8, 2.6, '#150d28'], [sw * 0.5, 0.45, 0.8, 1.5, '#150d28']].forEach(([bw, bh, bd, by, color]) => {
-                scratchPos.set(x + sx, groundY + ph + by, z + sz);
+                scratchPos.set(x + sx, gy + ph + by, z + sz);
                 scratchScale.set(bw, bh, bd);
                 crownEntries.push({ color, matrix: composeYaw(scratchPos, yaw, scratchScale).clone() });
               });
@@ -2384,7 +2411,7 @@ export const createMidGroundBelt = (options = {}) => {
             // (measured on a synthetic lap) the single closest belt geometry to
             // the racing line at 6.6 units. COLLAR_SPREAD keeps it a battered
             // apron a hand's width proud of the mass, which is what a footing is.
-            scratchPos.set(x, groundY + collarHeight * 0.5, z);
+            scratchPos.set(x, gy + collarHeight * 0.5, z);
             const collarSpan = Math.max(width, depth) * COLLAR_SPREAD;
             scratchScale.set(collarSpan, collarHeight, collarSpan);
             matrices.push(composeYaw(scratchPos, random() * Math.PI * 2, scratchScale).clone());
@@ -2437,12 +2464,13 @@ export const createMidGroundBelt = (options = {}) => {
       const colors = [];
       const windows = [];
       const cells = [];
+      let signs = 0;
       // Paint is a STREET_COLORS index or a THREE.Color (shop walls); `win` is
       // an optional [cell width (negative) or count, rows, strength] grid.
       // Sign cells (below 24) step through their group with `shift`.
       const put = (kit, sample, side, lateral, stretch = 1, shift = 0, tilt = 0) => {
         const yaw = Math.atan2(sample.tx, sample.tz);
-        kit.forEach(([lat, y0, along, sx, sy, sz, paint, win, cell]) => {
+        kit.forEach(([lat, y0, along, sx, sy, sz, paint, win, cell, turn = 0]) => {
           const off = side * (lateral + lat);
           // Pavement top is 1.4 over the road so it shows above the barrier.
           // Odd slots sit 0.03 higher: neighbouring slabs overlap, never z-fight.
@@ -2452,7 +2480,7 @@ export const createMidGroundBelt = (options = {}) => {
             sample.z + sample.nz * off + sample.tz * along
           );
           scratchScale.set(sx, sy, sz * stretch);
-          const matrix = composeLean(scratchPos, yaw, tilt, 0, scratchScale).clone();
+          const matrix = composeLean(scratchPos, yaw + turn, tilt, 0, scratchScale).clone();
           const index = paint >= 13 && paint <= 15 ? 13 + ((paint - 13 + shift) % 3) : paint;
           const rect = atlasRect(cell < 8 ? (cell + shift) & 7 : cell);
           if (paint.isColor || index < STREET_NEON) {
@@ -2497,6 +2525,18 @@ export const createMidGroundBelt = (options = {}) => {
             gantry
           );
         }
+        // A landmark every 81 slots, on the side with room, standing on the
+        // far ground (level 0) whatever the road's height here.
+        if (!mobile && i % 81 === 40) {
+          const kind = ((i / 81) | 0) % 3;
+          const hue = new THREE.Color(['#27c9d6', '#e0409c', '#f08a3c'][kind]);
+          put(
+            STREET_LANDMARKS[kind].map(([lat, y0, sx, sy, sz, turn]) => [lat, y0 - sample.y - 9, 0, sx, sy, sz, hue, sx > 8 && [-5, sy / 4, 1.1], 27, turn]),
+            sample,
+            distanceToPath(path, sample.x + sample.nx * 250, sample.z + sample.nz * 250) > 150 ? 1 : -1,
+            lateral + 200
+          );
+        }
         for (let side = -1; side <= 1; side += 2) {
           const cx = sample.x + sample.nx * side * (lateral + 2);
           const cz = sample.z + sample.nz * side * (lateral + 2);
@@ -2537,7 +2577,7 @@ export const createMidGroundBelt = (options = {}) => {
                   [front, -0.01, 0, 3.4, 0.07, sl, 0, 0, 36],
                   [mid + step * 0.5, 5.2, 0, sd - step, storeys * 3.4, sl - step, wall, [-2.3, storeys, 1.05], 27],
                   [mid + step * 0.5, top, 0, sd - step + 0.6, 0.6, sl - step + 0.6, roof > 0.7 ? 13 + (name % 3) : wall.clone().multiplyScalar(1.5)],
-                  ...(roof < 0.3 ? [[mid, top + 0.6, sl * 0.2, 3, 2.6, 3, 2]] : roof < 0.6 ? [[front + step + 1, top + 0.6, 0, 0.5, 3.6, 7.2, 18, 0, name & 7]] : []),
+                  ...(roof < 0.3 ? [[mid, top + 0.6, sl * 0.2, 3, 2.6, 3, 2]] : roof < 0.6 ? [[front + step + 1, top + 0.6, 0, 0.5, 3.6, 7.2, 18, 0, (signs += 3) & 7]] : []),
                 ],
                 sample,
                 side,
@@ -2545,8 +2585,30 @@ export const createMidGroundBelt = (options = {}) => {
               );
             }
           }
-          const kerb = (i + (side > 0 ? 3 : 0)) % 8;
-          put(STREET_KIT[STREET_KERB[kerb]] || [], sample, side, lateral, 1, i >> 3);
+          // Kerb props on an uneven rhythm, each a little off its slot; no
+          // two neighbouring billboards share artwork. Phones get fewer, so
+          // their box count stays under the old fixed rhythm's.
+          const kerb = STREET_KERB[(i + side * 3 + 3) % 13];
+          if (kerb && random() < 0.9 - mobile * 0.3) put(STREET_KIT[kerb], samplePath(path, (i + random() * 0.6 - 0.3) / count), side, lateral, 1, kerb === 'sign' ? (signs += 3) : i);
+          // Behind the shops: where the ground climbs away from the road it is
+          // stepped into planted terraces, and an elevated line runs the lap.
+          if (railAt) {
+            const clear = (d, room) => {
+              const x = sample.x + sample.nx * side * d;
+              const z = sample.z + sample.nz * side * d;
+              return distanceToPath(path, x, z) > d - 3 && clearOfStands(x, z, room) && terrain.solve(x, z).terrainLift - sample.y - 1.4;
+            };
+            for (let k = 0; k < 4; k += 1) {
+              const d = railAt + 8 + k * 10;
+              const top = clear(d + 5, 0);
+              if (top > 1.5) put([[d - lateral, top - 12, 0, 10, 12, 1, k & 1 ? 11 : 4, [-3.6, 2, k & 1 && 0.6], 27], [d - lateral - 4, top, 0, 1.8, 1.4, 1, 3, 0, 33]], sample, side, lateral, pitch * 1.8, i, tilt);
+            }
+            if (clear(railAt, 30) !== false) {
+              put(STREET_KIT.rail, sample, side, railAt, pitch * 1.9, i % 2 * 3, tilt);
+              if (i & 1) put(STREET_KIT.railPier, sample, side, railAt);
+              if ((i + side * 20) % 70 < 3) put(STREET_KIT.railCar, sample, side, railAt, 1, 0, tilt);
+            }
+          }
           if (!mobile) put(STREET_KIT[['planter', 'bench'][(i + side + 1) % 4]] || [], sample, side, lateral);
         }
       }
