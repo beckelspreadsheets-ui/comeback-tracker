@@ -1,5 +1,31 @@
 # RESUME HERE — Penguin Kart game
 
+## 2026-12-15 — gauntlet r2: Comeback City street, shop row and skyline depth
+
+Comeback City only (`createMidGroundBelt.js`, one palette number in
+`comebackCity.js`). Desktop Chromium captures only; **phone frame rate and
+the phone tier's look are unmeasured**.
+
+- Pavement is raised 1.4 over the road so it shows above the barrier, with
+  kerb stone, furnishing strip, paver bands and seams. Every 12 units a kerb
+  prop (lamp, bollards, tree, hydrant and bin, striped barriers) and a
+  shop-side prop (planter, bench, mailbox and news boxes); each gets a dark
+  contact patch from `put`. Barrier height itself is unchanged: the slogan
+  boards are fixed to it.
+- Shops roll storeys (1-5), depth, frontage, setback, wall colour
+  (`STREET_SHOPS`), stepped upper floors and roof line; each has glazed bays,
+  a door, an awning and a sign.
+- Window grid: a negative cell count is a cell WIDTH in world units, so both
+  faces of a long box get the same pane size. Lit panes have a blind.
+- Skyline: landmark rolls are dark, fully lit, crowned towers
+  (`tower`), mass rings are denser, the far ring is lit, far masses fade to
+  the fog colour at their feet (`baseHaze` / `uBeltHaze`), painted far plate
+  haze 0.46 -> 0.26. Grandstand structure is lighter than the buildings.
+- The belt shader's GLSL comments moved out of the template strings (they
+  shipped in the bundle). JS 567.35 of 570 KiB. Reported triangles per frame
+  1.92M -> 2.32M on desktop, draw calls unchanged.
+- Not done: shops still stand in front of the diner at 8% of the lap.
+
 ## 2026-12-15 — gauntlet r1: Comeback City street kit and skyline
 
 Comeback City only, all in `createMidGroundBelt.js` (`street: true` tuning)

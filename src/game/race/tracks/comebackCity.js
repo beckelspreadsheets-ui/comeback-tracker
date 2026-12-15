@@ -141,7 +141,9 @@ export const COMEBACK_CITY_TRACK = Object.freeze({
     // against a rgb(237,122,54) sky. The haze colour also drops ~15% in value
     // and gains chroma — hazing toward a paler, flatter orange than the sky
     // itself is what turned the whole skyline into one peach wash.
-    backdropHaze: { band: [0.3, 0.88], bottomFade: 0.16, color: '#e08a52', far: 0.46, near: 0.22 },
+    // Gauntlet r2: far 0.46 -> 0.26. The painted far skyline sat about 10% off
+    // the haze value and read as cardboard; the base still fades (bottomFade).
+    backdropHaze: { band: [0.3, 0.88], bottomFade: 0.16, color: '#e08a52', far: 0.26, near: 0.22 },
     // Comeback City never authored a ground palette, so the infield ran on the
     // generic forest-green fallback and lit up as a flat khaki (measured
     // rgb(135,100,55), sd 5.2, across roughly a quarter of every frame). This

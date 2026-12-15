@@ -195,7 +195,10 @@ const TRACK_TUNING = {
     // Near ring darkest: FogExp2 at 0.0017 only lifts ~2% at 90 units and
     // ~23% at 300, so the base values have to carry most of the depth step
     // themselves or the three rings collapse into one band.
-    ringColors: ['#241a3e', '#3a2352', '#56306a'],
+    ringColors: ['#241a3e', '#33204f', '#40265e'],
+    // Gauntlet r2: far masses fade into the haze at their feet (see uBeltHaze).
+    baseHaze: 0.6,
+    streetLateral: 17.5,
     // Blocks read as city; the remaining fifth spreads over the three peaked
     // archetypes so the spires that break the flat-top rhythm are not all the
     // same spire. (Same 0.78/0.22 split round 2 shipped, just no longer
@@ -271,14 +274,14 @@ const TRACK_TUNING = {
     // belt read as paper pasted in front of shaded geometry. Peak radiance
     // stays around 0.6 — well under the post chain's bloom knee, so the
     // windows glow without becoming a bloom source.
-    window: { color: [1, 0.72, 0.36], litShare: 0.8, strength: [0.5, 0.86] },
+    window: { color: [1, 0.72, 0.36], litShare: 0.94, strength: [0.5, 0.86] },
     shapeVariants: { [SHAPE.BLOCK]: 9 },
     // Neon crowns: thin emissive bars on a third of the two near rings. The
     // masses themselves stay unlit silhouettes — a dusk boulevard's light
     // comes from a few hot accents, not from lit facades.
     crown: { colors: ['#ff4f9d', '#36e2ff', '#ffd34f'], share: 0.34 },
     standMarks: [0, 0.24, 0.55, 0.82],
-    stand: { accent: '#ff4f9d', banner: ['#1b1230', '#ffd34f'], structure: '#2f2450' },
+    stand: { accent: '#ff4f9d', banner: ['#1b1230', '#ffd34f'], structure: '#6f66a6' },
     crowd: ['#ffd34f', '#ff7bc2', '#36e2ff', '#f8fbff', '#ff8a4f', '#9b7bff'],
   },
   'penguin-village': {
@@ -1013,6 +1016,78 @@ const sunDirectionOf = (palette) => {
 // (cellsX, cellsY, strength, seed) — because a shared geometry cannot carry
 // instanced attributes, so each mesh that wants them needs its own clone and
 // one attribute per clone is one buffer, not four.
+//
+// SHADER NOTES. These lived as GLSL comments inside the template strings
+// below, which ships them in the bundle. Kept here, in shader order.
+// transformedNormal is already VIEW space and already carries the instance
+// matrix's inverse-scale correction, which matters here: a 10x90 block would
+// otherwise shade as if its walls faced the sky. So the sun goes to view
+// space rather than the normal back to world.
+// CORNER TERM. The sun band above is one number per face, so the two walls
+// of a mass that both stand across the light shade identically and the mass
+// reads as one flat extruded silhouette — measured on Comeback City's towers
+// ("single-value purple blocks, no facade break") and on Penguin Village's
+// bergs ("one flat khaki value across the whole face"). uBeltSide is the
+// sun's own horizontal perpendicular, so this splits every mass across the
+// axis the key light cannot: one flank a few percent up, the other down, and
+// a corner appears wherever two faces meet. Pure value, no hue, so it cannot
+// move either track's measured colour.
+// Window grid runs across whichever lateral axis this face fronts, so cells
+// stay square on both the X and the Z wall of a non-cubic block. Reading the
+// object-space position instead of uv means no uv attribute has to survive
+// onto the instanced geometry.
+// Archetype selection. All of a ring's silhouettes live in ONE geometry, so
+// the ones this instance did not draw collapse to a point: three coincident
+// vertices make a zero-area triangle, which is dropped at primitive assembly
+// and never rasterised. That is what buys four outlines for one draw call.
+// A window cell narrower than a pixel is a shimmer generator, so the cells
+// fade out with view depth instead of being drawn on the far ring.
+// (ascending edges: GLSL leaves smoothstep undefined when edge0 > edge1)
+//   x = emissive strength, faded out at the far ring's depth
+//   y = per-instance seed
+//   z = the RECESS grid's own presence-and-fade. Split from x because the
+//       recess now runs on UNLIT facades too, and it has to die sooner than
+//       the emissive does: a glowing cell that goes sub-pixel just gets dimmer,
+//       while a value-only grid at sub-pixel frequency is a crawl generator.
+// Three authored bands, narrow-edged rather than hard-stepped: a true step
+// crawls along the shard facets as the camera moves, and the belt is meant
+// to be still.
+// WAVE 4 ROUND 2: the UPPER step tightens, 0.16-0.40 -> 0.12-0.28. The lower
+// step is what keeps a shade plane off pure black and must stay soft; the upper
+// one is the TERMINATOR, and a 0.24-wide ramp on it spreads the lit/shade
+// transition across most of a rounded berg — which is how a 3.4:1 authored
+// split arrives in the frame as the 10-count difference the rubric critic
+// measured between "the lit and shadowed faces of the ice pyramids". Halving
+// its width puts the same energy on a readable edge. Still a ramp, not a step:
+// a true step crawls along the shard facets as the camera moves.
+// Bases sit in their own occlusion, crowns catch the low sun.
+// Ice strata. Object-space height, so the banding scales with the mass and
+// never lands on a world frequency that could moire against the pixel grid.
+// 0 on Comeback City, whose masses carry a window grid instead.
+// Framed panes: a mullion splits each one, and the top of every cell is a
+// lighter floor line (a ledge), so a facade is storeys, not loose squares.
+// Roofs have no windows. The test is on the WORLD-up term, so a yawed
+// block never leaks cells onto its top face.
+// Recess, and it now runs on EVERY facade the track authors a grid for
+// rather than only the ~half that roll a lit emissive. That is the whole
+// point of the split gate: an unlit tower with no recess is a single-value
+// extrusion, which is how the near-mid Comeback City blocks measured, while
+// an unlit tower WITH one is a dark building at dusk. The recess fades with
+// vBeltWin.z so the grid resolves out instead of crawling at range.
+// ROUNDED, not used raw. The seed reaches here as an INTERPOLATED varying,
+// and three's rand() is fract(sin(dot(uv, k)) * 43758.5453): a one-ULP
+// difference between two pixels of the same cell moves the sine's argument
+// enough to move the fract by a full period, so rand(cellId + seed)
+// returned uncorrelated noise PER PIXEL instead of one value per cell.
+// Measured on the belt preview before this line: inside a single lit cell
+// the emissive mask flipped between 0 and 1 on ~30% of pixels — the windows
+// were rendering as dither, not as panes. The seed is authored as a whole
+// number (see the windows.push below) precisely so rounding it here is
+// exact, and every pixel of a cell then feeds rand() bit-identical input.
+// One building in five has teal glass, one in seven magenta.
+// mix(lit, 1, 1 - face): a shade plane takes the whole clamp, a sun-facing one
+// takes uBeltCoolLit of it. Round 1 of wave 3 had a bare (1 - face) here, which
+// zeroed the clamp on the only faces the warm key actually reaches.
 const applyBeltShading = (material, uniforms) => {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -1032,58 +1107,32 @@ varying vec3 vBeltWin;`
       .replace(
         '#include <defaultnormal_vertex>',
         `#include <defaultnormal_vertex>
-// transformedNormal is already VIEW space and already carries the instance
-// matrix's inverse-scale correction, which matters here: a 10x90 block would
-// otherwise shade as if its walls faced the sky. So the sun goes to view
-// space rather than the normal back to world.
 vec3 beltNormal = normalize(transformedNormal);
 vBeltShade = vec4(
   dot(beltNormal, normalize(mat3(viewMatrix) * uBeltSun)),
   dot(beltNormal, normalize(mat3(viewMatrix) * vec3(0.0, 1.0, 0.0))),
   position.y + 0.5,
-  // CORNER TERM. The sun band above is one number per face, so the two walls
-  // of a mass that both stand across the light shade identically and the mass
-  // reads as one flat extruded silhouette — measured on Comeback City's towers
-  // ("single-value purple blocks, no facade break") and on Penguin Village's
-  // bergs ("one flat khaki value across the whole face"). uBeltSide is the
-  // sun's own horizontal perpendicular, so this splits every mass across the
-  // axis the key light cannot: one flank a few percent up, the other down, and
-  // a corner appears wherever two faces meet. Pure value, no hue, so it cannot
-  // move either track's measured colour.
   dot(beltNormal, normalize(mat3(viewMatrix) * uBeltSide.xyz)) * uBeltSide.w
 );
-// Window grid runs across whichever lateral axis this face fronts, so cells
-// stay square on both the X and the Z wall of a non-cubic block. Reading the
-// object-space position instead of uv means no uv attribute has to survive
-// onto the instanced geometry.
 float beltU = abs(objectNormal.x) > abs(objectNormal.z) ? position.z : position.x;
-vBeltCell = vec2((beltU + 0.5) * aBeltWindow.x, (position.y + 0.5) * aBeltWindow.y);`
+float beltCols = aBeltWindow.x;
+#ifdef USE_INSTANCING
+if (beltCols < 0.0) beltCols = floor(length(abs(objectNormal.x) > abs(objectNormal.z) ? instanceMatrix[2].xyz : instanceMatrix[0].xyz) / -beltCols + 0.5);
+#endif
+vBeltCell = vec2((beltU + 0.5) * beltCols, (position.y + 0.5) * aBeltWindow.y);`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-// Archetype selection. All of a ring's silhouettes live in ONE geometry, so
-// the ones this instance did not draw collapse to a point: three coincident
-// vertices make a zero-area triangle, which is dropped at primitive assembly
-// and never rasterised. That is what buys four outlines for one draw call.
 if (abs(aShapeId - aBeltShape) > 0.5) transformed = vec3(0.0);`
       )
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
-// A window cell narrower than a pixel is a shimmer generator, so the cells
-// fade out with view depth instead of being drawn on the far ring.
-// (ascending edges: GLSL leaves smoothstep undefined when edge0 > edge1)
-//   x = emissive strength, faded out at the far ring's depth
-//   y = per-instance seed
-//   z = the RECESS grid's own presence-and-fade. Split from x because the
-//       recess now runs on UNLIT facades too, and it has to die sooner than
-//       the emissive does: a glowing cell that goes sub-pixel just gets dimmer,
-//       while a value-only grid at sub-pixel frequency is a crawl generator.
 vBeltWin = vec3(
   aBeltWindow.z * (1.0 - smoothstep(250.0, 430.0, -mvPosition.z)),
   aBeltWindow.w,
-  step(0.5, aBeltWindow.x) * (1.0 - smoothstep(190.0, 320.0, -mvPosition.z))
+  step(0.5, abs(aBeltWindow.x)) * (1.0 - smoothstep(190.0, 320.0, -mvPosition.z))
 );`
       );
     shader.fragmentShader = shader.fragmentShader
@@ -1097,6 +1146,7 @@ uniform vec3 uBeltWindowColor;
 uniform vec3 uBeltIce;
 uniform float uBeltBase;
 uniform float uBeltCool;
+uniform float uBeltHaze;
 uniform float uBeltCoolLit;
 uniform float uBeltStrata;
 varying vec4 vBeltShade;
@@ -1106,26 +1156,11 @@ varying vec3 vBeltWin;`
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-// Three authored bands, narrow-edged rather than hard-stepped: a true step
-// crawls along the shard facets as the camera moves, and the belt is meant
-// to be still.
-// WAVE 4 ROUND 2: the UPPER step tightens, 0.16-0.40 -> 0.12-0.28. The lower
-// step is what keeps a shade plane off pure black and must stay soft; the upper
-// one is the TERMINATOR, and a 0.24-wide ramp on it spreads the lit/shade
-// transition across most of a rounded berg — which is how a 3.4:1 authored
-// split arrives in the frame as the 10-count difference the rubric critic
-// measured between "the lit and shadowed faces of the ice pyramids". Halving
-// its width puts the same energy on a readable edge. Still a ramp, not a step:
-// a true step crawls along the shard facets as the camera moves.
 float beltBand = smoothstep(-0.30, -0.04, vBeltShade.x) * 0.5 + smoothstep(0.12, 0.28, vBeltShade.x) * 0.5;
 vec3 beltTint = mix(uBeltShadow, uBeltLit, beltBand);
 beltTint += uBeltSky * max(vBeltShade.y, 0.0);
-// Bases sit in their own occlusion, crowns catch the low sun.
 beltTint *= mix(uBeltBase, 1.0, vBeltShade.z);
 beltTint *= 1.0 + vBeltShade.w;
-// Ice strata. Object-space height, so the banding scales with the mass and
-// never lands on a world frequency that could moire against the pixel grid.
-// 0 on Comeback City, whose masses carry a window grid instead.
 beltTint *= 1.0 + uBeltStrata * sin(vBeltShade.z * 21.0);
 diffuseColor.rgb *= beltTint;`
       )
@@ -1135,38 +1170,18 @@ diffuseColor.rgb *= beltTint;`
 if (vBeltWin.z > 0.002) {
   vec2 beltCellId = floor(vBeltCell);
   vec2 beltCellUv = fract(vBeltCell);
-  // Framed panes: a mullion splits each one, and the top of every cell is a
-  // lighter floor line (a ledge), so a facade is storeys, not loose squares.
   float beltPane = step(0.14, beltCellUv.x) * step(beltCellUv.x, 0.86)
     * step(0.2, beltCellUv.y) * step(beltCellUv.y, 0.74) * step(0.06, abs(beltCellUv.x - 0.5));
-  // Roofs have no windows. The test is on the WORLD-up term, so a yawed
-  // block never leaks cells onto its top face.
   float beltWall = 1.0 - smoothstep(0.42, 0.72, abs(vBeltShade.y));
-  // Recess, and it now runs on EVERY facade the track authors a grid for
-  // rather than only the ~half that roll a lit emissive. That is the whole
-  // point of the split gate: an unlit tower with no recess is a single-value
-  // extrusion, which is how the near-mid Comeback City blocks measured, while
-  // an unlit tower WITH one is a dark building at dusk. The recess fades with
-  // vBeltWin.z so the grid resolves out instead of crawling at range.
   diffuseColor.rgb *= mix(1.0, 0.62, beltPane * beltWall * vBeltWin.z);
   diffuseColor.rgb *= 1.0 + 0.5 * step(0.86, beltCellUv.y) * beltWall * vBeltWin.z;
   if (vBeltWin.x > 0.002) {
-    // ROUNDED, not used raw. The seed reaches here as an INTERPOLATED varying,
-    // and three's rand() is fract(sin(dot(uv, k)) * 43758.5453): a one-ULP
-    // difference between two pixels of the same cell moves the sine's argument
-    // enough to move the fract by a full period, so rand(cellId + seed)
-    // returned uncorrelated noise PER PIXEL instead of one value per cell.
-    // Measured on the belt preview before this line: inside a single lit cell
-    // the emissive mask flipped between 0 and 1 on ~30% of pixels — the windows
-    // were rendering as dither, not as panes. The seed is authored as a whole
-    // number (see the windows.push below) precisely so rounding it here is
-    // exact, and every pixel of a cell then feeds rand() bit-identical input.
     float beltSeed = floor(vBeltWin.y + 0.5);
     float beltLitCell = step(0.46, rand(beltCellId + beltSeed));
-    // One building in five has teal glass, one in seven magenta.
     vec3 beltGlass = mod(beltSeed, 5.0) < 0.5 ? vec3(0.25, 0.95, 1.0) : mod(beltSeed, 7.0) < 0.5 ? vec3(1.0, 0.36, 0.72) : uBeltWindowColor;
     totalEmissiveRadiance += beltGlass * beltPane * beltLitCell * beltWall * vBeltWin.x
-      * (0.62 + 0.38 * rand(beltCellId + beltSeed + 3.7));
+      * (0.62 + 0.38 * rand(beltCellId + beltSeed + 3.7))
+      * (0.5 + 0.5 * step(beltCellUv.y, 0.4 + 0.3 * rand(beltCellId + beltSeed + 1.3)));
   }
 }`
       )
@@ -1197,12 +1212,12 @@ if (vBeltWin.z > 0.002) {
         // never lit.
         `float beltLitFace = smoothstep(-0.30, -0.04, vBeltShade.x) * 0.5 + smoothstep(0.12, 0.28, vBeltShade.x) * 0.5;
 float beltWarmth = gl_FragColor.r - gl_FragColor.b;
-// mix(lit, 1, 1 - face): a shade plane takes the whole clamp, a sun-facing one
-// takes uBeltCoolLit of it. Round 1 of wave 3 had a bare (1 - face) here, which
-// zeroed the clamp on the only faces the warm key actually reaches.
 float beltPull = uBeltCool * mix(uBeltCoolLit, 1.0, 1.0 - beltLitFace) * smoothstep(0.01, 0.09, beltWarmth);
 float beltLum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
 gl_FragColor.rgb = mix(gl_FragColor.rgb, beltLum * uBeltIce, beltPull);
+#ifdef USE_FOG
+gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, uBeltHaze * (1.0 - vBeltShade.z) * smoothstep(110.0, 300.0, vFogDepth));
+#endif
 #include <fog_fragment>`
       );
   };
@@ -1251,21 +1266,34 @@ const TOWERS = [
   [[22, 50, 44, 80, 0, 100], [78, 50, 44, 80, 0, 82], [50, 50, 20, 40, 52, 60], [50, 50, 100, 100, 0, 12], [22, 50, 20, 36, 100, 108]],
 ];
 
-// Street kit (Comeback City, gauntlet r1): the verge beside the road was bare
-// ground. Each prop is a few boxes: [lateral (+ = away from the road), floor,
-// along, size lateral, size up, size along, colour]. Colours below
-// STREET_NEON are toon-shaded boxes in one instanced mesh; the rest are unlit
-// and ride in the neon crown mesh that already exists.
-const STREET_COLORS = ['#9a8fb4', '#d9d0e4', '#2b2444', '#2f9a62', '#8a5a40', '#ffe7ae', '#36e2ff', '#ff4f9d', '#ffd34f', '#150d28'];
-const STREET_NEON = 5;
+// Street kit (Comeback City, gauntlet r1, rebuilt r2): a raised pavement both
+// sides of the lap. Each prop is a few boxes: [lateral (+ = away from the
+// road), height above the pavement, along, size lateral, size up, size along,
+// colour]. Colours below STREET_NEON are toon-shaded boxes in one instanced
+// mesh; the rest are unlit and ride in the neon crown mesh that already exists.
+// Anything standing on the pavement gets a dark contact patch under it (see
+// `put`), which is what stops a prop reading as floating.
+//   0 paving, 1 kerb stone, 2 dark metal, 3 leaf, 4 wood, 5 red, 6 blue,
+//   7 contact shadow, 8 white, 9 orange, 10 dark paving, 11 light paving,
+//   12 lamp glow, 13-15 neon (rotated per prop), 16 sign ink, 17 amber glass.
+const STREET_COLORS = ['#6e6488', '#d9d0e4', '#2b2444', '#1f8a58', '#8a5a40', '#e03a30', '#2c62d8', '#17122a', '#f2ecf7', '#ff7a2f', '#453d66', '#a093b8', '#ffe7ae', '#36e2ff', '#ff4f9d', '#ffd34f', '#150d28', '#ffb866'];
+const STREET_NEON = 12;
+const STREET_SHOPS = ['#a4452f', '#d9b27c', '#1f7f86', '#6a2f7a', '#2a3270', '#c85a7c', '#5d6488'];
 const STREET_KIT = {
-  bench: [[2.4, 0.75, 0, 0.9, 0.16, 3, 4], [2.85, 0.9, 0, 0.14, 0.8, 3, 4], [2.4, 0.4, -1.2, 0.7, 0.36, 0.16, 2], [2.4, 0.4, 1.2, 0.7, 0.36, 0.16, 2]],
-  bollards: [[-2.5, 0.4, -3.5, 0.45, 1.1, 0.45, 2], [-2.5, 1.5, -3.5, 0.5, 0.2, 0.5, 6], [-2.5, 0.4, 0, 0.45, 1.1, 0.45, 2], [-2.5, 1.5, 0, 0.5, 0.2, 0.5, 6], [-2.5, 0.4, 3.5, 0.45, 1.1, 0.45, 2], [-2.5, 1.5, 3.5, 0.5, 0.2, 0.5, 6]],
-  lamp: [[2.9, 0.4, 0, 0.9, 0.7, 0.9, 2], [2.9, 1.1, 0, 0.32, 9.4, 0.32, 2], [1.3, 10.2, 0, 3.5, 0.26, 0.3, 2], [-0.3, 9.8, 0, 1.5, 0.36, 0.8, 5]],
-  planter: [[2.3, 0.4, 0, 2, 0.9, 5, 1], [2.3, 1.3, 0, 1.6, 1, 4.6, 3]],
-  sign: [[4.4, 0.4, 0, 0.45, 5.4, 0.45, 2], [9.6, 0.4, 0, 0.45, 5.4, 0.45, 2], [7, 5.4, 0, 9.4, 4.6, 0.3, 9], [7, 5.7, 0, 8.8, 4, 0.5, 7], [7, 8.2, 0, 6.4, 0.6, 0.7, 9], [6.2, 7, 0, 4.8, 0.5, 0.7, 9], [7.6, 6.1, 0, 3, 0.4, 0.7, 9]],
-  slab: [[0, 0, 0, 7.4, 0.4, 1, 0], [-3.9, 0, 0, 0.6, 0.6, 1, 1]],
+  bench: [[4.4, 0.9, 0, 1.3, 0.25, 4.6, 4], [5, 1.15, 0, 0.2, 1.3, 4.6, 4], [4.4, 0, -1.9, 1.1, 0.9, 0.3, 2], [4.4, 0, 1.9, 1.1, 0.9, 0.3, 2]],
+  bollards: [-4, 0, 4].flatMap((a) => [[-3.5, 0, a, 0.7, 2, 0.7, 2], [-3.5, 2, a, 0.85, 0.3, 0.85, 13]]),
+  hydrant: [[-3.2, 0, -2, 0.9, 1.7, 0.9, 5], [-3.2, 1.7, -2, 1.2, 0.35, 1.2, 8], [-3.2, 0.8, -2, 0.6, 0.5, 1.7, 5], [-2.8, 0, 3, 1.3, 2, 1.3, 2], [-2.8, 2, 3, 1.5, 0.3, 1.5, 3]],
+  jersey: [-3.4, 0, 3.4].map((a, i) => [-3.4, 0, a, 1.1, 1.5, 3.2, i & 1 ? 8 : 5]),
+  lamp: [[-3.2, 0, 0, 1.1, 1.2, 1.1, 2], [-3.2, 1.2, 0, 0.4, 13, 0.4, 2], [-4.9, 14, 0, 3.8, 0.3, 0.35, 2], [-6.4, 13.6, 0, 1.8, 0.4, 1, 12]],
+  planter: [[4.3, 0, 0, 2, 1.2, 5, 1], [4.3, 1.2, 0, 1.6, 1.1, 4.6, 3]],
+  post: [[4.2, 0, -2.6, 1, 0.7, 1.2, 2], [4.2, 0.7, -2.6, 1.5, 2.2, 1.9, 6], [4.4, 0, 0.6, 1.1, 1.9, 1, 5], [4.4, 0, 1.9, 1.1, 1.9, 1, 9], [4.4, 0, 3.2, 1.1, 1.9, 1, 8]],
+  seams: [[3, 0, 3, 9.4, 0.04, 6, 11], [1.7, 0.01, 0, 12, 0.05, 0.3, 10], [1.7, 0.01, 6, 12, 0.05, 0.3, 10]],
+  sign: [[-2.9, 0, 0, 0.5, 9.4, 0.5, 2], [0.4, 6, 0, 6.2, 3.4, 0.3, 16], [0.4, 6.3, 0, 5.6, 2.8, 0.5, 14], [0.4, 8, 0, 3.6, 0.4, 0.7, 16], [-0.1, 7.1, 0, 2.6, 0.4, 0.7, 16]],
+  slab: [[1.7, -2.4, 0, 12, 2.4, 1, 0], [-4.6, -2.4, 0, 0.7, 2.55, 1, 1], [-2.9, 0, 0, 2.6, 0.04, 1, 10]],
+  tree: [[-2.8, 0, 0, 2.6, 0.12, 2.6, 2], [-2.8, 0, 0, 0.6, 4.6, 0.6, 4], [-2.8, 4.6, 0, 4, 3.2, 4, 3], [-2.5, 7.8, 0.3, 2.5, 1.7, 2.5, 3]],
 };
+const STREET_KERB = ['lamp', 'bollards', 'tree', 'hydrant', 'lamp', 'jersey', 'bollards', 'hydrant'];
+const STREET_WALL = ['planter', 'bench', 'post'];
 const towerPositions = (THREE, boxes) => {
   const unit = blockPositions(THREE);
   const out = [];
@@ -1716,6 +1744,9 @@ export const createMidGroundBelt = (options = {}) => {
   const beltUniforms = {
     uBeltBase: { value: shade.base },
     uBeltCool: { value: track.coolClamp || 0 },
+    // Far masses dissolve into the fog colour toward their bases, so each
+    // depth layer's dark top stands against the paler foot of the one behind.
+    uBeltHaze: { value: track.baseHaze || 0 },
     uBeltCoolLit: { value: track.coolClampLit ?? 1 },
     uBeltIce: { value: new THREE.Color().fromArray(track.iceTint || [1, 1, 1]) },
     uBeltLit: { value: new THREE.Color().fromArray(shade.lit) },
@@ -1906,13 +1937,13 @@ export const createMidGroundBelt = (options = {}) => {
         // Density rises with depth: the near ring has to leave sight lines
         // through to the far ones, and a solid wall at 92 units would read as
         // a corridor rather than a city.
-        density: mobile ? 0.56 : (0.6 + index * 0.13) * (track.street ? 1.4 : 1),
+        density: mobile ? 0.56 : (0.6 + index * 0.13) * (track.street ? 1.8 : 1),
         // One mass in nine is a landmark the eye can anchor on. Gated off the
         // near ring: a mass that big at 92 units looms over the road and eats
         // the sight line the far rings exist to fill. A fixed boost rather
         // than a second random roll, so a landmark roll on top of a tall
         // height roll cannot compound into a 300-unit spire.
-        landmarkShare: index > 0 ? 0.11 : 0,
+        landmarkShare: index > 0 ? (track.street ? 0.2 : 0.11) : 0,
         mast: null,
         peak: track.cone,
         // Mass grows with depth. One size range across all three rings puts
@@ -1934,7 +1965,7 @@ export const createMidGroundBelt = (options = {}) => {
         spread: track.ringSpread ?? 1,
         // Far ring gets no windows: at 296 units a cell is sub-pixel and only
         // buys aliasing.
-        windowShare: track.window && index < 2 ? track.window.litShare : 0,
+        windowShare: track.window && (index < 2 || track.street) ? track.window.litShare : 0,
       };
     }
     const authored = track[tier];
@@ -2072,7 +2103,10 @@ export const createMidGroundBelt = (options = {}) => {
               Math.abs(tintRoll) * instanceTint.amount
             );
           }
-          const instanceColor = scratchColor.clone();
+          // Framing towers (street tracks): the landmark roll is a dark tower with
+          // every window lit and a neon crown, the contrast the far skyline lacked.
+          const tower = landmark && track.street;
+          const instanceColor = scratchColor.clone().multiplyScalar(tower ? 0.5 : 1);
           let height = 0;
           // The mass is SIZED before it is committed to its slot. The walk
           // above tests the slot CENTRE against `clearance`, which is only a
@@ -2101,7 +2135,7 @@ export const createMidGroundBelt = (options = {}) => {
           if (shapeId === SHAPE.BLOCK) {
             width = between(spec.block.width) * massScale;
             depth = between(spec.block.depth) * massScale;
-            height = between(spec.block.height) * massScale;
+            height = between(spec.block.height) * massScale * (tower ? 1.3 : 1);
             if (spec.mast && random() < spec.mast.share) {
               width *= 0.11;
               depth *= 0.11;
@@ -2205,7 +2239,7 @@ export const createMidGroundBelt = (options = {}) => {
             // 25-unit pole — a black-and-white barber pole, which is exactly
             // what the artefact hunter measured rising out of the terrain in
             // comeback-city-p0_33.
-            const lit = litRoll && !isMast;
+            const lit = (litRoll || tower) && !isMast;
             // Cells are now authored on every facade the track has a window
             // language for, LIT OR NOT. The pane recess in the fragment shader
             // is what breaks a facade, and gating it on `lit` meant two thirds
@@ -2217,7 +2251,7 @@ export const createMidGroundBelt = (options = {}) => {
             windows.push(
               cells ? clamp(Math.round(((width + depth) * 0.5) / 2.4), 3, 12) : 0,
               cells ? clamp(Math.round(height / 2.9), 2, 34) : 0,
-              lit ? between(track.window.strength) : 0,
+              lit ? (tower ? 1.2 : between(track.window.strength)) : 0,
               // Whole number, not `random() * 89`. It is consumed as an
               // interpolated varying and rounded in the fragment shader — see
               // beltSeed there for why a fractional seed printed white noise
@@ -2225,7 +2259,7 @@ export const createMidGroundBelt = (options = {}) => {
               // where two towers in the same frame share a window pattern.
               Math.floor(random() * 64)
             );
-            if (spec.crownShare > 0 && random() < spec.crownShare) {
+            if (tower || (spec.crownShare > 0 && random() < spec.crownShare)) {
               scratchPos.set(x, groundY + height + spec.crownHeight * 0.6, z);
               scratchScale.set(width * spec.crownInset, spec.crownHeight, depth * spec.crownInset);
               crownEntries.push({
@@ -2274,7 +2308,7 @@ export const createMidGroundBelt = (options = {}) => {
             matrices.push(composeYaw(scratchPos, yaw, scratchScale).clone());
             colors.push(instanceColor.clone().multiplyScalar(1.5));
             instanceShapes.push(SHAPE.BLOCK);
-            windows.push(Math.max(2, Math.round((width + depth) / 7)), 1, 1.15, Math.floor(random() * 64));
+            windows.push(-3.2, 1, 1.15, Math.floor(random() * 64));
             scratchPos.y = groundY + ph;
             scratchScale.set(width * 1.2, 0.5, depth * 1.2);
             crownEntries.push({ color: accent, matrix: composeYaw(scratchPos, yaw, scratchScale).clone() });
@@ -2353,23 +2387,28 @@ export const createMidGroundBelt = (options = {}) => {
       const matrices = [];
       const colors = [];
       const windows = [];
-      const put = (kit, sample, side, lateral, stretch, neonShift = 0, tilt = 0) => {
+      // Paint is a STREET_COLORS index or a THREE.Color (shop walls); `win` is
+      // an optional [cell width (negative) or count, rows, strength] grid.
+      const put = (kit, sample, side, lateral, stretch = 1, shift = 0, tilt = 0) => {
         const yaw = Math.atan2(sample.tx, sample.tz);
-        kit.forEach(([lat, y0, along, sx, sy, sz, paint]) => {
+        kit.forEach(([lat, y0, along, sx, sy, sz, paint, win]) => {
           const off = side * (lateral + lat);
+          // Pavement top is 1.4 over the road so it shows above the barrier.
+          // Odd slots sit 0.03 higher: neighbouring slabs overlap, never z-fight.
           scratchPos.set(
             sample.x + sample.nx * off + sample.tx * along,
-            sample.y + y0 + sy * 0.5,
+            sample.y + 1.4 + y0 + sy * 0.5 + (shift & 1) * 0.03,
             sample.z + sample.nz * off + sample.tz * along
           );
           scratchScale.set(sx, sy, sz * stretch);
           const matrix = composeLean(scratchPos, yaw, tilt, 0, scratchScale).clone();
-          const index = paint >= 6 && paint <= 8 ? 6 + ((paint - 6 + neonShift) % 3) : paint;
-          if (index < STREET_NEON) {
+          const index = paint >= 13 && paint <= 15 ? 13 + ((paint - 13 + shift) % 3) : paint;
+          if (paint.isColor || index < STREET_NEON) {
             matrices.push(matrix);
-            windows.push(0, 0, 0, 0);
-            colors.push(new THREE.Color(STREET_COLORS[index]).multiplyScalar(stretch > 1 && (neonShift & 1) ? 0.86 : 1));
+            windows.push(...(win || [0, 0, 0]), win ? Math.floor(random() * 64) : 0);
+            colors.push(paint.isColor ? paint : new THREE.Color(STREET_COLORS[index]));
           } else crownEntries.push({ color: STREET_COLORS[index], matrix });
+          if (!y0 && sy > 0.3) put([[lat, 0, along, sx + 0.9, 0.07, sz + 0.9, 7]], sample, side, lateral);
         });
       };
       for (let i = 0; i < count; i += 1) {
@@ -2380,48 +2419,61 @@ export const createMidGroundBelt = (options = {}) => {
         const band = options.trackDef?.elevation?.bridgeBand;
         if (band && i / count > band.from - 0.003 && i / count < band.to + 0.003) continue;
         const tilt = -Math.atan2(samplePath(path, (i + 0.5) / count).y - samplePath(path, (i - 0.5) / count).y, pitch);
-        const lateral = (track.streetLateral ?? 20) + (path[Math.floor((i / count) * path.length)].w || roadHalfWidth * 2) * 0.5;
+        const lateral = track.streetLateral + (path[Math.floor((i / count) * path.length)].w || roadHalfWidth * 2) * 0.5;
         for (let side = -1; side <= 1; side += 2) {
           const cx = sample.x + sample.nx * side * (lateral + 2);
           const cz = sample.z + sample.nz * side * (lateral + 2);
           if (distanceToPath(path, cx, cz) < lateral - 3 || !clearOfStands(cx, cz, 16)) continue;
-          put(STREET_KIT.slab, sample, side, lateral, pitch * 1.12, i, tilt);
-          // Shop row behind the sidewalk: low buildings square to the road with
-          // a lit shopfront, a neon fascia and an awning over the pavement.
-          if (i % (mobile ? 6 : 3) === 0 && random() < 0.9) {
-            const sd = lerp(8, 13, random());
-            const sh = lerp(5, 9.5, random());
-            const sl = pitch * lerp(1.5, 2.6, random());
-            const reach = lateral + 5 + sd * 0.5;
-            const bx = sample.x + sample.nx * side * reach;
-            const bz = sample.z + sample.nz * side * reach;
-            if (distanceToPath(path, bx, bz) > reach - 2) {
-              const accent = STREET_COLORS[6 + Math.floor(random() * 3)];
-              const row = [
-                [5 + sd * 0.5, -3, 0, sd, sh + 3, sl, -1],
-                [5 + sd * 0.5, sh, 0, sd * 1.04, 0.5, sl * 1.03, accent],
-                [4.2, 3.6, 0, 2.2, 0.3, sl * 0.8, accent],
-              ];
-              row.forEach(([lat, y0, , sx, sy, sz, paint]) => {
-                const off = side * (lateral + lat);
-                scratchPos.set(sample.x + sample.nx * off, sample.y + y0 + sy * 0.5, sample.z + sample.nz * off);
-                scratchScale.set(sx, sy, sz);
-                const matrix = composeYaw(scratchPos, Math.atan2(sample.tx, sample.tz), scratchScale).clone();
-                if (paint === -1) {
-                  matrices.push(matrix);
-                  colors.push(new THREE.Color(track.ringColors[1]).multiplyScalar(lerp(1.1, 1.9, random())).lerp(instanceTint[random() < 0.5 ? 'cool' : 'warm'], random() * 0.4));
-                  windows.push(Math.round(sd / 2.6), Math.round((sh + 3) / 3.2), 1.1, Math.floor(random() * 64));
-                } else crownEntries.push({ color: paint, matrix });
-              });
+          put(STREET_KIT.slab, sample, side, lateral, pitch * 1.1, i, tilt);
+          if (!mobile) put(STREET_KIT.seams, sample, side, lateral, 1, i, tilt);
+          // Shop row behind the pavement, square to the road. Every shop rolls
+          // its own storeys, depth, frontage, setback, wall colour and roof
+          // line, and gets a glazed front, a door, an awning and a sign.
+          if (i % (mobile ? 6 : 2) === 0 && random() < 0.92) {
+            const storeys = Math.floor(random() * random() * 5);
+            const sd = lerp(9, 15, random());
+            const sl = pitch * lerp(1.1, 2.1, random());
+            const front = 6.2 + (random() < 0.4 ? 3 : 0);
+            const step = storeys && random() < 0.35 ? 2.6 : 0;
+            const mid = front + sd * 0.5;
+            const top = 5.2 + storeys * 3.4;
+            const reach = lateral + mid;
+            const wall = new THREE.Color(STREET_SHOPS[Math.floor(random() * 7)]).multiplyScalar(lerp(0.8, 1.15, random()));
+            const neon = 13 + Math.floor(random() * 3);
+            const trim = [5, 6, 3, 9, 8][Math.floor(random() * 5)];
+            const door = sl * lerp(-0.15, 0.15, random());
+            const roof = random();
+            const bays = Array.from({ length: Math.round(sl / 5) }, () => [12, 17, 12, 13][Math.floor(random() * 4)]);
+            if (distanceToPath(path, sample.x + sample.nx * side * reach, sample.z + sample.nz * side * reach) > reach - 2) {
+              put(
+                [
+                  [mid, -2.4, 0, sd, 7.6, sl, wall.clone().multiplyScalar(0.7)],
+                  // Glazing in bays with wall showing between them, a transom
+                  // bar across, and the door proud of both.
+                  ...bays.map((glass, bay) => [front - 0.1, 0.9, sl * 0.84 * ((bay + 0.5) / bays.length - 0.5), 0.3, 2.4, (sl * 0.84) / bays.length - 0.7, glass]),
+                  [front - 0.3, 2.5, 0, 0.2, 0.2, sl * 0.84, 2],
+                  [front - 0.35, 0, door, 0.4, 3.3, 2.2, trim],
+                  [front - 1.5, 3.5, 0, 3, 0.3, sl * 0.86, trim],
+                  [front - 2.9, 3.05, 0, 0.2, 0.5, sl * 0.86, 8],
+                  [front - 0.2, 4.05, 0, 0.4, 0.9, sl * lerp(0.35, 0.75, random()), neon],
+                  [front - 0.45, 4.35, 0, 0.1, 0.3, sl * 0.22, 16],
+                  [mid + step * 0.5, 5.2, 0, sd - step, storeys * 3.4, sl - step, wall, [-2.3, storeys, 1.05]],
+                  [mid + step * 0.5, top, 0, sd - step + 0.6, 0.6, sl - step + 0.6, roof > 0.7 ? neon : wall.clone().multiplyScalar(1.5)],
+                  roof < 0.3
+                    ? [mid, top + 0.6, sl * 0.2, 3, 2.6, 3, 2]
+                    : [front + step + 0.6, top + 0.6, 0, 0.4, roof < 0.55 ? 3.4 : 0, sl * 0.6, neon === 15 ? 13 : neon + 1],
+                ],
+                sample,
+                side,
+                lateral
+              );
             }
           }
-          const slot = (i + (side > 0 ? 2 : 0)) % 4;
-          if (slot === 0) put(STREET_KIT.lamp, sample, side, lateral, 1);
-          else if (slot === 2) put(STREET_KIT.planter, sample, side, lateral, 1);
-          else if (mobile) continue;
-          else if (i % 16 === (side > 0 ? 1 : 9)) put(STREET_KIT.sign, sample, side, lateral, 1, i >> 3);
-          else if (i % 8 === 3) put(STREET_KIT.bench, sample, side, lateral, 1);
-          else if (slot === 1) put(STREET_KIT.bollards, sample, side, lateral, 1);
+          const kerb = (i + (side > 0 ? 3 : 0)) % 8;
+          if (!mobile || !(kerb & 1)) put(STREET_KIT[STREET_KERB[kerb]], sample, side, lateral, 1, i >> 3);
+          if (mobile) continue;
+          if (i % 16 === (side > 0 ? 3 : 11)) put(STREET_KIT.sign, sample, side, lateral, 1, i >> 4);
+          put(STREET_KIT[STREET_WALL[(i + side + 1) % 4]] || [], sample, side, lateral);
         }
       }
       if (matrices.length) {
