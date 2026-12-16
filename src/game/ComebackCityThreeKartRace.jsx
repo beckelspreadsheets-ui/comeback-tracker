@@ -72,6 +72,7 @@ import itemBoxCcCoinUrl from '../assets/game/models/items/item-box-cc-coin.glb?u
 import backdropCcFarUrl from '../assets/game/generated/backdrops/cc-far.webp';
 import backdropCcNearUrl from '../assets/game/generated/backdrops/cc-near.webp';
 import streetAtlasUrl from '../assets/game/generated/street/cc-street.webp';
+import roadDetailUrl from '../assets/game/generated/road/road-detail.webp';
 import backdropPvFarUrl from '../assets/game/generated/backdrops/pv-far.webp';
 import backdropPvNearUrl from '../assets/game/generated/backdrops/pv-near.webp';
 import {
@@ -219,6 +220,7 @@ import {
   roadEdgeSection,
 } from './race/render/buildRoadEdgeProfile.js';
 import { buildBarrierKit } from './race/render/barrierKit.js';
+import { applyRoadDetail } from './race/render/roadDetail.js';
 import { perfToggleAvailable, readPerfProbePref, setPerfProbe } from './race/perfToggle.js';
 import { DEBUG_HOOKS, PERF_READOUT } from './race/storeBuild.js';
 import { smoothTiltAxis, TILT_LOCK_DEG, tiltAxis, tiltRoll, tiltSide } from './race/tiltSteer.js';
@@ -3903,7 +3905,8 @@ const addTrack = (world, sampler, trackDef, trackVisuals = resolveTrackVisuals(t
   // first cut of this drew, and it must never reach the 0.905 edge line.
   const WEAR_INNER = 0.2;
   const WEAR_OUTER = 0.62;
-  const WEAR_DEPTH = 0.17;
+  // 0.17 -> 0.26 (gauntlet wave 1): the line did not read in a still frame.
+  const WEAR_DEPTH = 0.26;
   const roadLanes = [
     ...new Set([
       -1,
@@ -4141,6 +4144,7 @@ const addTrack = (world, sampler, trackDef, trackVisuals = resolveTrackVisuals(t
   const roadUvs = [];
   const roadColors = [];
   const roadIce = [];
+  const roadWear = [];
   const roadIndices = [];
   const laneCount = roadLanes.length;
   roadFrames.forEach((frame, ringIndex) => {
@@ -4234,6 +4238,7 @@ const addTrack = (world, sampler, trackDef, trackVisuals = resolveTrackVisuals(t
         roadEdgeShade(lane) * (1 - WEAR_DEPTH * wearWeight * wearBand) * (1 - ICE_SPECULAR_TRADE * sheen);
       roadColors.push(tint[0] * shade, tint[1] * shade, tint[2] * shade);
       roadIce.push(sheen);
+      roadWear.push(wearWeight);
     });
     if (ringIndex < roadFrames.length - 1) {
       const here = ringIndex * laneCount;
@@ -4249,6 +4254,7 @@ const addTrack = (world, sampler, trackDef, trackVisuals = resolveTrackVisuals(t
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(roadUvs, 2));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(roadColors, 3));
   geometry.setAttribute('aRoadIce', new THREE.Float32BufferAttribute(roadIce, 1));
+  geometry.setAttribute('aRoadWear', new THREE.Float32BufferAttribute(roadWear, 1));
   geometry.setIndex(roadIndices);
   geometry.computeVertexNormals();
   const asphaltTexture = makeNoiseTexture({
@@ -5364,7 +5370,11 @@ uniform float uRailMinNdc;`,
 
     // Centre dashes, 9 on / 12 off along arc length — a cadence the eye reads
     // as speed. One dash every 103 units could not.
-    for (let arc = 0; arc + 9 < sampler.length; arc += 21) {
+    // Gauntlet wave 1: 9 on / 7 off (was 12 off), plus short lane dashes
+    // either side in the dimmed edge colour, so more than one mark is on
+    // screen at a time.
+    const laneDashColor = edgeColor.clone().multiplyScalar(0.72);
+    for (let arc = 0; arc + 9 < sampler.length; arc += 16) {
       if (insideApron(arc) || insideApron(arc + 9)) continue;
       pushPaintQuad({
         a: paintFrameAt(arcToProgress(arc)),
@@ -5373,6 +5383,16 @@ uniform float uRailMinNdc;`,
         laneIn: 0,
         offIn: -0.6,
         offOut: 0.6,
+      });
+      [-0.47, 0.47].forEach((lane) => {
+        pushPaintQuad({
+          a: paintFrameAt(arcToProgress(arc + 10)),
+          b: paintFrameAt(arcToProgress(arc + 15)),
+          color: laneDashColor,
+          laneIn: lane,
+          offIn: -0.35,
+          offOut: 0.35,
+        });
       });
     }
 
@@ -5457,6 +5477,15 @@ uniform float uRailMinNdc;`,
         vertexColors: true,
       })
     );
+    // Grain, wear, joints, panels and paint fade (race/render/roadDetail.js).
+    applyRoadDetail({
+      asphalt: visualRoadEnabled ? visualRoad.asphalt.base : '#2c3450',
+      edge: edgeProfile.material,
+      paint: paint.material,
+      road: roadMaterial,
+      trim: paintCfg.trim || paintCfg.centre || '#ffd34f',
+      url: roadDetailUrl,
+    });
     paint.renderOrder = 3;
     paint.userData.kind = 'real-3d-track-mesh';
     world.add(paint);

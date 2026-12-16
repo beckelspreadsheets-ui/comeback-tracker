@@ -60,7 +60,9 @@ export const ROAD_EDGE_QUAD_ROLES = Object.freeze([
 const ROAD_EDGE_QUAD_SHADE = Object.freeze([
   [1, 1],
   [0.8, 0.8],
-  [1, 1],
+  // Crest: lit inner edge falling to a shaded outer one, so the flat top
+  // reads as a sloped kerb.
+  [1.12, 0.82],
   [0.58, 0.58],
   [0.7, 0.92],
   [0.88, 1],
@@ -174,6 +176,11 @@ export const buildRoadEdgeProfile = ({ colors, rings, toothLength = 6.5 }) => {
   // bottom of the file.
   const farColors = [];
   const flows = [];
+  // (arc, quad role + 0..1 across the quad, 0..1 along it) for roadDetail.js.
+  const details = [];
+  let detailQuad = 0;
+  let detailArcA = 0;
+  let detailArcB = 0;
   const crestA = new THREE.Color(colors.crestA);
   const crestB = new THREE.Color(colors.crestB);
   const crestAvg = crestA.clone().lerp(crestB, 0.5);
@@ -272,7 +279,8 @@ export const buildRoadEdgeProfile = ({ colors, rings, toothLength = 6.5 }) => {
   let fg = 1;
   let fb = 1;
   let shade = 1;
-  const pushVertex = (point) => {
+  const pushVertex = (point, across, along) => {
+    details.push(along ? detailArcB : detailArcA, detailQuad + 0.02 + 0.96 * across, along);
     positions.push(point.x, point.y, point.z);
     normals.push(SCRATCH_NORMAL.x, SCRATCH_NORMAL.y, SCRATCH_NORMAL.z);
     vertexColors.push(r * shade, g * shade, b * shade);
@@ -340,6 +348,9 @@ export const buildRoadEdgeProfile = ({ colors, rings, toothLength = 6.5 }) => {
         // the other.
         SCRATCH_FLOW.copy(SCRATCH_EDGE);
 
+        detailQuad = quad;
+        detailArcA = ring.arc || 0;
+        detailArcB = next.arc || 0;
         const isCrest = CREST_ROLES.has(role);
         const color = isCrest ? toothColor : roleColor[role];
         r = color.r;
@@ -373,27 +384,27 @@ export const buildRoadEdgeProfile = ({ colors, rings, toothLength = 6.5 }) => {
         const outerShade = (ROAD_EDGE_QUAD_SHADE[quad] || ROAD_EDGE_QUAD_SHADE[0])[1];
         if (here.sign > 0) {
           shade = innerShade;
-          pushVertex(CORNER_A0);
+          pushVertex(CORNER_A0, 0, 0);
           shade = outerShade;
-          pushVertex(CORNER_A1);
+          pushVertex(CORNER_A1, 1, 0);
           shade = innerShade;
-          pushVertex(CORNER_B0);
+          pushVertex(CORNER_B0, 0, 1);
           shade = outerShade;
-          pushVertex(CORNER_A1);
-          pushVertex(CORNER_B1);
+          pushVertex(CORNER_A1, 1, 0);
+          pushVertex(CORNER_B1, 1, 1);
           shade = innerShade;
-          pushVertex(CORNER_B0);
+          pushVertex(CORNER_B0, 0, 1);
         } else {
           shade = innerShade;
-          pushVertex(CORNER_A0);
-          pushVertex(CORNER_B0);
+          pushVertex(CORNER_A0, 0, 0);
+          pushVertex(CORNER_B0, 0, 1);
           shade = outerShade;
-          pushVertex(CORNER_A1);
-          pushVertex(CORNER_A1);
+          pushVertex(CORNER_A1, 1, 0);
+          pushVertex(CORNER_A1, 1, 0);
           shade = innerShade;
-          pushVertex(CORNER_B0);
+          pushVertex(CORNER_B0, 0, 1);
           shade = outerShade;
-          pushVertex(CORNER_B1);
+          pushVertex(CORNER_B1, 1, 1);
         }
       }
     }
@@ -416,6 +427,7 @@ export const buildRoadEdgeProfile = ({ colors, rings, toothLength = 6.5 }) => {
   // once it falls under a couple of pixels, which is what a mip chain would
   // have done anyway. Zero bytes, two extra vec3s per vertex.
   geometry.setAttribute('aFar', new THREE.Float32BufferAttribute(farColors, 3));
+  geometry.setAttribute('aRd', new THREE.Float32BufferAttribute(details, 3));
   geometry.setAttribute('aFlow', new THREE.Float32BufferAttribute(flows, 3));
   geometry.computeBoundingSphere();
   return geometry;
