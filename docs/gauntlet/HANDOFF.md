@@ -11,11 +11,11 @@ The original run prompt stays on the first machine's Desktop (`Penguin-Kart-Icon
 |---|---|---|
 | `audit-fixes-2026-11-09` | see `git log` | Skyline rounds 1-4 landed; JS cap 580 KiB |
 | `gauntlet/start` | be3f145e | `--start-shots` capture option only (regressions pass). No game change yet |
-| `gauntlet/speed` | builder round 1 | Unjudged. Judge before landing |
-| `gauntlet/road` | builder round 1 | Unjudged. Judge before landing |
+| `gauntlet/speed` | e8d14fc5 | Round 1, unjudged. Edge streaks from 75% of top speed, player tail-lamp ribbons and wheel wind streaks, bottom-third smear, wider and higher camera at speed. JS 569.44 (+1.74). Boost flame unchanged; capture never caught a real boost; faint ghost copies on kerb stripes from the smear |
+| `gauntlet/road` | 47f87b49 | Round 1, unjudged. Detail texture (grain, cracks, patches, tyre marks, racing line), kerb joints and trim, barrier panels, denser worn paint, all four tracks. JS 568.81 (+1.11), images +0.147 MiB. Apron still plain; tyre marks faint on straights |
 | `gauntlet/skyline` | 1ed4bf99 | Round 4, now cherry-picked onto the main branch |
 
-The lamps piece has no branch yet.
+The lamps piece has no branch yet. Speed and road each ran their own three gates; neither has had the full battery or a critic. Both branch from 565af737, so rebase onto the main branch before landing. Merge clash to expect: `gauntlet/speed` also edited `scripts/aaa-visual-capture.mjs` (adds `--boost N`), which `gauntlet/start` changed too (`--start-shots`).
 
 ## Skyline and infield (pilot): 4 rounds landed
 
