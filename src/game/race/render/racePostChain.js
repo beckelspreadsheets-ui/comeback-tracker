@@ -237,6 +237,7 @@ export const buildRacePostChain = ({
   retargetOutput();
 
   let blurStrength = 0;
+  let smear = 0;
   let currentMobile = mobile;
 
   return {
@@ -271,7 +272,9 @@ export const buildRacePostChain = ({
     // rather than at the call site so the chain owns its own response curve.
     // lensToKartUnits: camera-to-player distance, which keeps the blur's near
     // ramp behind the player's kart (speedBlurEffect.setNearBand).
-    update(dt, { boost = 0, lensToKartUnits } = {}) {
+    // speed: speed / top speed. The foreground smear comes in from 75% of top
+    // speed and a boost takes it to full.
+    update(dt, { boost = 0, lensToKartUnits, speed = 0 } = {}) {
       if (!speedBlur) return;
       speedBlur.setNearBand(lensToKartUnits);
       // Asymmetric on purpose, and the same 1-pow(k, dt) idiom the camera lerps
@@ -280,6 +283,9 @@ export const buildRacePostChain = ({
       const rate = boost > blurStrength ? 0.000002 : 0.08;
       blurStrength += (boost - blurStrength) * (1 - Math.pow(rate, dt));
       speedBlur.setStrength(blurStrength);
+      const smearTarget = Math.max(blurStrength, Math.min(1, Math.max(0, (speed - 0.75) / 0.25)) * 0.7, (speed - 1) / 0.15);
+      smear += (Math.min(1, smearTarget) - smear) * Math.min(1, dt * 6);
+      speedBlur.setSmear(smear);
     },
   };
 };

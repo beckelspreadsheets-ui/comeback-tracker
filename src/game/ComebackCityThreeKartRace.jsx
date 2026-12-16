@@ -14566,6 +14566,7 @@ export const ComebackCityThreeKartRace = ({
       engine.postChain?.update(dt, {
         boost: race.boostTimer > 0 || driftState.miniTurboTimer > 0 ? 1 : 0,
         lensToKartUnits: engine.camera.position.distanceTo(playerSample.point),
+        speed: reducedMotion ? 0 : race.speed / MAX_SPEED,
       });
       // B2: per-lap palette moments (no-op unless the race precompiled a
       // moments set — no track ships one until the owner picks).

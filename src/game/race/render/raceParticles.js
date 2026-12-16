@@ -228,6 +228,7 @@
 //   track's DRIFT length does, and that is the number it is now authored in.
 import * as THREE from 'three';
 import { DRIFT_FEEL } from '../driftFeel.js';
+import { createSpeedTrails } from './speedTrails.js';
 
 const SPRAY_GRAVITY = -16;
 const SPRAY_SNOW = new THREE.Color('#DCEEFF');
@@ -1226,6 +1227,7 @@ void main() {
 const SPEED_LINE_FRAGMENT = /* glsl */ `
 uniform float uAspect;
 uniform float uDensity;
+uniform vec4 uEdge;
 uniform float uGroundFade;
 uniform float uInner;
 uniform float uIntensity;
@@ -1249,11 +1251,26 @@ void main() {
   // it only ever runs while boosting, which is exactly when the frame is
   // already at its most expensive — the ~45% of pixels that provably cannot
   // carry a streak must not pay for an atan and two exps to find that out.
-  if (r < uInner) discard;
+  vec2 q = abs(vUv - 0.5) * 2.0;
+  float edge = uEdge.x * smoothstep(uEdge.z, uEdge.z + 0.3, max(q.x, q.y * 0.72));
+  if (edge < 0.004 && (uIntensity <= 0.0 || r < uInner)) discard;
   float guard = length((vUv - uGuard) / uGuardRadius);
   if (guard < 0.85) discard;
 
-  float lanePos = atan(p.y, p.x) / TAU * uLanes;
+  float turn = atan(p.y, p.x) / TAU;
+  if (edge >= 0.004) {
+    // The angle is taken on a vertically stretched frame, so about 60% of the
+    // lanes land on the left and right edges and the lines stay radial.
+    float ep = atan(p.y * 2.6, p.x) / TAU * uEdge.y;
+    float el = floor(ep);
+    float g = fract(sin(el * 12.9898) * 43758.5453);
+    float g2 = fract(sin(el * 78.233 + 2.1) * 24634.6345);
+    float es = fract(r * 1.25 - uEdge.w * (1.0 + g * 1.1) - g * 7.0);
+    float ew = 0.15 + g2 * 0.3;
+    edge *= smoothstep(ew, ew * 0.4, abs(fract(ep) - 0.5)) * step(0.42, g) *
+      smoothstep(0.0, 0.2, es) * smoothstep(0.92, 0.5, es) * (0.6 + g2 * 0.4);
+  }
+  float lanePos = turn * uLanes;
   float lane = floor(lanePos);
   // Per-lane hashes: phase, speed, brightness and length jitter, so the field
   // never resolves into one rigid wheel or into concentric rings.
@@ -1266,7 +1283,7 @@ void main() {
   // perpendicular distance to the lane axis instead gives hairlines everywhere.
   float dPerp = (fract(lanePos) - 0.5) * (TAU / uLanes) * r;
   float ang = exp(-(dPerp * dPerp) / (uWidth * uWidth));
-  if (ang < 0.004) discard;
+  if (ang < 0.004 && edge < 0.004) discard;
 
   float s = fract(r * uDensity - uTime * (2.4 + h * 2.2) - h);
   // Tapered at BOTH ends — a streak with a visible termination reads as a
@@ -1317,7 +1334,8 @@ void main() {
   // Graded to the track, not painted white over it: only the hottest core of a
   // streak pulls back toward white, so the field sits inside the palette.
   vec3 tone = mix(uTint, vec3(1.0), smoothstep(0.16, 0.42, i) * 0.55);
-  gl_FragColor = vec4(tone * i, i);
+  edge *= smoothstep(0.85, 1.4, guard) * mix(1.0, 0.5, sky * sky) * mix(1.0, 0.4, road);
+  gl_FragColor = vec4(tone * i * i + mix(vec3(1.0), uTint, 0.3) * edge, 1.0);
 }
 `;
 
@@ -1910,6 +1928,11 @@ export const createRaceParticles = ({ isIce = false, mobile = false, onShake = n
   const speedLineUniforms = {
     uAspect: { value: 16 / 9 },
     uDensity: { value: 3 },
+    // Edge streaks (gauntlet wave 1): wedges in the outer band of the frame
+    // from 75% of top speed. x level, y lanes (58% carry a streak), z where
+    // the band starts as a share of the half-frame, w scroll phase. Phones get
+    // fewer lanes and a narrower band, so fewer pixels are blended.
+    uEdge: { value: new THREE.Vector4(0, quality.lanes[0] >= 120 ? 96 : 64, quality.lanes[0] >= 120 ? 0.58 : 0.66, 0) },
     uFocus: { value: new THREE.Vector2(0.5, 0.55) },
     uGuard: { value: new THREE.Vector2(0.5, 0.42) },
     // The player kart's uv footprint from the chase camera — re-derived from
@@ -1968,6 +1991,9 @@ export const createRaceParticles = ({ isIce = false, mobile = false, onShake = n
   speedLines.renderOrder = 60;
   speedLines.frustumCulled = false;
   speedLines.visible = false;
+  const speedTrails = createSpeedTrails({ mobile: quality.lanes[0] < 120 });
+  group.add(speedTrails.mesh);
+  let rush = 0;
   // Even lane counts only: the atan seam at ±PI lands on a lane boundary, so
   // an odd count would split one streak down the middle of the screen edge.
   // Tier raises the DENSITY of the field rather than its brightness — a purple
@@ -4755,7 +4781,16 @@ export const createRaceParticles = ({ isIce = false, mobile = false, onShake = n
 
     // Speed-lines. Decorative — reducedMotion kills them outright.
     const intensity = Math.min(1.5, boostEnergy * 0.85 + boostPunch * 0.75);
-    const visible = intensity > 0.01 && !context.reducedMotion;
+    // Speed read from 75% of top speed: edge streaks and the kart's trails.
+    // A boost, or any speed 15% over the top (slipstream), takes it to full.
+    const pace = speed / maxSpeed;
+    const hot = clamp01(Math.max(boostEnergy, (pace - 1) / 0.15));
+    const rushTarget = context.reducedMotion ? 0 : Math.max(clamp01((pace - 0.75) / 0.25) * 0.62, hot);
+    rush += (rushTarget - rush) * Math.min(1, dt * 7);
+    speedLineUniforms.uEdge.value.x = rush * 1.3;
+    speedLineUniforms.uEdge.value.w = (speedLineUniforms.uEdge.value.w + dt * (1.1 + rush * 1.6)) % 1000;
+    speedTrails.update(context, rush, hot);
+    const visible = (intensity > 0.01 || rush > 0.01) && !context.reducedMotion;
     // 0.34, not 0.82: with the field now three to five times denser, the old
     // per-streak weight put every line at additive 1.0+ and blew the sunset
     // palette out to white bars. The field has to grade the frame, not paint it.
@@ -4828,6 +4863,7 @@ export const createRaceParticles = ({ isIce = false, mobile = false, onShake = n
     }
     skidGeometry.dispose();
     skidMesh.material.dispose();
+    speedTrails.dispose();
     speedLines.geometry.dispose();
     speedLines.material.dispose();
   };

@@ -21,6 +21,9 @@ uniform vec2 uCenter;
 uniform vec3 uBoost;
 // x/y = near ramp-IN (metres), z/w = far ramp-OUT (metres)
 uniform vec4 uDepthBand;
+// Foreground smear: x = length (uv), y = distance (metres) the road must be
+// nearer than, which is in front of the player's kart
+uniform vec2 uSmear;
 
 #define SPEED_BLUR_TAPS 8
 
@@ -29,7 +32,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
 	// for one comparison and nothing else. This is what lets the effect live
 	// inside the shared grade pass instead of needing a pass of its own (a
 	// toggled pass would have to re-shuffle renderToScreen every frame).
-	if (uBoost.x < 0.0015) {
+	if (uBoost.x + uSmear.x < 0.0015) {
 		outputColor = inputColor;
 		return;
 	}
@@ -44,7 +47,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
 	float dist = -getViewZ(depth);
 	float depthMask = smoothstep(uDepthBand.x, uDepthBand.y, dist) *
 		(1.0 - smoothstep(uDepthBand.z, uDepthBand.w, dist));
-	if (depthMask < 0.01) {
+	float ground = uSmear.x * smoothstep(0.38, 0.06, uv.y) * (1.0 - smoothstep(uSmear.y - 5.0, uSmear.y, dist));
+	if (depthMask < 0.01 && ground < 0.001) {
 		outputColor = inputColor;
 		return;
 	}
@@ -56,7 +60,9 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
 	// it sharp is the difference between "fast" and "I cannot see".
 	float mask = smoothstep(uBoost.y, 0.72, radius) * depthMask;
 	float amount = uBoost.x * mask;
-	vec2 ray = (uv - uCenter) * amount;
+	// The smear walks AWAY from the centre (off the bottom edge), so the kart
+	// above it is never pulled down into the road.
+	vec2 ray = (uv - uCenter) * (amount - ground);
 	vec3 sum = vec3(0.0);
 	for (int i = 0; i < SPEED_BLUR_TAPS; ++i) {
 		float t = float(i) / float(SPEED_BLUR_TAPS - 1);
@@ -65,7 +71,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
 		sum.b += texture2D(inputBuffer, uv - ray * (t * 1.12)).b;
 	}
 	sum /= float(SPEED_BLUR_TAPS);
-	vec3 color = mix(inputColor.rgb, sum, smoothstep(0.0, 0.012, amount));
+	vec3 color = mix(inputColor.rgb, sum, smoothstep(0.0, 0.012, amount + ground));
 	// The punch. Blur alone reads as a dropped frame; MK8's boost also gets
 	// hotter and more saturated. Pivot 0.18 is linear mid-grey — this runs
 	// BEFORE tone mapping, so the grade downstream still owns the final look.
@@ -101,6 +107,8 @@ export const createSpeedBlurEffect = ({ mobile = false } = {}) => {
   // the kart, and streaks that radiate from the true centre look like they
   // originate inside the player's own bodywork.
   const center = new THREE.Vector2(0.5, 0.54);
+  const smear = new THREE.Vector2(0, 0);
+  let smearScale = mobile ? 0.6 : 1;
   const effect = new Effect('RaceSpeedBlurEffect', SPEED_BLUR_FRAGMENT, {
     // DEPTH as well as CONVOLUTION: the depth texture is already allocated for
     // the aerial pass in the same EffectPass, so the band mask above costs one
@@ -111,6 +119,7 @@ export const createSpeedBlurEffect = ({ mobile = false } = {}) => {
       ['uBoost', new THREE.Uniform(boost)],
       ['uCenter', new THREE.Uniform(center)],
       ['uDepthBand', new THREE.Uniform(depthBand)],
+      ['uSmear', new THREE.Uniform(smear)],
     ]),
   });
   // Peak streak length in uv. 0.045 read as ~70px at 1600 wide, and with the
@@ -127,11 +136,18 @@ export const createSpeedBlurEffect = ({ mobile = false } = {}) => {
     if (!Number.isFinite(lensToKartUnits)) return;
     depthBand.x = lensToKartUnits + 6;
     depthBand.y = lensToKartUnits + 22;
+    // The kart's nearest bodywork is about 8 units this side of its centre.
+    smear.y = lensToKartUnits - 9;
+  };
+  // Smear of the road in the bottom third of the frame, 0..1 with speed.
+  effect.setSmear = (value01) => {
+    smear.x = Math.max(0, Math.min(1, value01)) * 0.085 * smearScale;
   };
   effect.setTier = (isMobile) => {
     boost.y = isMobile ? 0.3 : 0.24;
     boost.z = isMobile ? 0.7 : 1;
     effect.maxStreak = isMobile ? 0.024 : 0.034;
+    smearScale = isMobile ? 0.6 : 1;
   };
   return effect;
 };

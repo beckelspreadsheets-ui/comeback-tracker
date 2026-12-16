@@ -265,10 +265,13 @@ export const CHASE_FEEL_DEFAULTS = {
   // extra range this package needs comes from the low end being genuinely
   // narrow now, not from the top end being wider.
   speedFloor: 0.25,
-  fovSpeedGain: 7.5,
+  // Gauntlet wave 1: 7.5 -> 10, ceiling 11 -> 13.5. Shipped kart racers open
+  // the lens about 10 degrees at top speed; the dolly below still holds the
+  // kart's size.
+  fovSpeedGain: 10,
   fovMiniTurbo: 4,
   fovBoost: 5.5,
-  fovMaxWiden: 11,
+  fovMaxWiden: 13.5,
   // Asymmetric FOV rates: a boost PUNCHES the lens open (~0.09s) and relaxes
   // (~0.26s). A symmetric damp makes the same event read as a slow breath.
   fovAttack: 0.00002,
@@ -337,7 +340,9 @@ export const CHASE_FEEL_DEFAULTS = {
   // dropping this to 0 improves the hero's anchor stability by 0.05 NDC and
   // costs 0.18 of frame height on the worst-case rival, which is the wrong side
   // of that trade while rival intrusion is a blocker on three critic sheets.
-  eyeSpeedLift: 2.2,
+  // Gauntlet wave 1: 2.2 -> 6.6. A higher eye at speed is what lifts the
+  // horizon in frame and shows more road between the kart and it.
+  eyeSpeedLift: 6.6,
   // How far DOWN the frame the subject's anchor slides at full speed.
   //
   // This is the wave-6 blind judge's "bias the look-at forward along the tangent
@@ -366,7 +371,10 @@ export const CHASE_FEEL_DEFAULTS = {
   //
   // Shaped by speedCue, not speed01, so a kart pottering out of a spin keeps the
   // authored shot and only genuinely fast frames pay for the road ahead.
-  anchorSpeedDrop: 0.045,
+  // Gauntlet wave 1: 0.045 -> -0.06. The blind critic measured 45% of a
+  // top-speed frame as sky; a negative drop lifts the kart, and the horizon
+  // with it, as speed builds.
+  anchorSpeedDrop: -0.06,
 
   // ---------------------------------------------------------------------
   // FOLLOW DAMPING. Position is slower than orientation on purpose: a camera

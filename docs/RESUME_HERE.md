@@ -1,5 +1,27 @@
 # RESUME HERE — Penguin Kart game
 
+## 2026-12-16 — gauntlet wave 1: speed read from 75% of top speed
+
+All tracks. Desktop Chromium captures plus one phone-sized capture
+(`?touchControls=1`); **phone frame rate is unmeasured**.
+
+- Edge streaks: the existing speed-line pass (`raceParticles.js`, `uEdge`)
+  now also draws white wedges in the outer band of the frame from 75% of top
+  speed (level 0.62 at top speed, 1 in a boost or 15% over top speed). It
+  discards everything inside the band when no boost is running. Phones get 64
+  lanes and a narrower band instead of 96.
+- `render/speedTrails.js` (new, owned by `raceParticles.js`): tail-lamp light
+  ribbons and white wind streaks off the rear tyres, one additive mesh, one
+  draw call, 88 triangles (56 on phones).
+- Foreground smear: `speedBlurEffect.js` `uSmear` blurs road nearer than the
+  kart in the bottom third of the frame, in the pass that already exists.
+  `racePostChain.update` takes `speed` (speed / top speed).
+- Camera (`chaseCameraFeel.js`): `fovSpeedGain` 7.5 -> 10, `fovMaxWiden`
+  11 -> 13.5, `eyeSpeedLift` 2.2 -> 6.6, `anchorSpeedDrop` 0.045 -> -0.06.
+  Horizon at top speed moved from about 44% to about 38% down the frame.
+- `scripts/aaa-visual-capture.mjs --boost N` also shoots N boosting frames.
+- Not done: rivals have no trails; the boost flame itself is unchanged.
+
 ## 2026-12-15 — gauntlet r3: Comeback City street atlas, real signs, gantries
 
 Comeback City only. Desktop Chromium captures only; **phone frame rate and

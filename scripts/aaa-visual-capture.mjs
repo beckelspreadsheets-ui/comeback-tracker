@@ -75,6 +75,11 @@ const POINTS = arg('points')
   ? arg('points').split(',').map((value) => Number(value.trim())).filter((value) => Number.isFinite(value))
   : DEFAULT_POINTS;
 
+// --boost N: also shoot the first N frames in which the player is boosting
+// (telemetry boostTimer, or speed 15% over the 228 top speed), at least 0.04 of a lap apart. Saved as
+// <track>-boost<i>.png with the progress in the manifest.
+const BOOST_SHOTS = Number(arg('boost', 0)) || 0;
+
 const TRACKS = arg('track') ? arg('track').split(',').map((t) => t.trim()) : ['comeback-city', 'penguin-village'];
 
 const outDir = path.join(OUT_ROOT, LABEL);
@@ -187,11 +192,12 @@ try {
 
     const captured = [];
     const pending = new Set(POINTS);
+    const boostShots = [];
     const deadline = Date.now() + TIMEOUT_MS;
     let lastProgress = -1;
     let laps = 0;
 
-    while (pending.size && Date.now() < deadline) {
+    while ((pending.size || boostShots.length < BOOST_SHOTS) && Date.now() < deadline) {
       const telemetry = await page.evaluate(() => {
         const t = window.__comebackCityKartTelemetry || {};
         // Field names come from publishTelemetry in ComebackCityThreeKartRace.jsx:
@@ -211,8 +217,20 @@ try {
           geometries: stats.geometries ?? null,
           textures: stats.textures ?? null,
           speed: t.speed ?? null,
+          boostTimer: t.boostTimer ?? 0,
+          camera: t.camera ? { fov: t.camera.fov, height: t.camera.height, horizonYRatio: t.camera.horizonYRatio } : null,
         };
       });
+      if (
+        boostShots.length < BOOST_SHOTS &&
+        (telemetry.boostTimer > 0.3 || telemetry.speed >= 262) &&
+        telemetry.progress >= 0 &&
+        boostShots.every((shot) => Math.abs(shot.progress - telemetry.progress) > 0.04)
+      ) {
+        const file = `${track}-boost${boostShots.length + 1}.png`;
+        await page.screenshot({ path: path.join(outDir, file), timeout: SHOT_TIMEOUT_MS });
+        boostShots.push({ file, ...telemetry });
+      }
       const previousProgress = lastProgress;
       if (telemetry.progress < lastProgress - 0.5) laps += 1;
       lastProgress = telemetry.progress;
@@ -248,6 +266,7 @@ try {
     manifest.tracks[track] = {
       captured: captured.sort((a, b) => a.point - b.point),
       missed: [...pending],
+      boostShots,
       laps,
       lastProgress,
       timedOut: ranOut,
