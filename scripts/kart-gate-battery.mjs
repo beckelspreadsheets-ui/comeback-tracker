@@ -3,6 +3,8 @@
 //   node scripts/kart-gate-battery.mjs           # node gates + build + bundle + browser gates
 //   node scripts/kart-gate-battery.mjs --quick   # node gates only (seconds, no browser)
 //
+// Add --fail-fast to either command to stop at the first failure.
+//
 // Runs sequentially on purpose: the browser gates are timing-sensitive, and on
 // this machine two of them at once is enough to fake a failure. Each gate's
 // output goes to tmp/gate-battery/<name>.log; the summary lists the log of
@@ -12,13 +14,14 @@
 // to drop under GATE_LOAD_CEILING (default 14) — load is the usual cause of a
 // "failure" here that is not one.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, writeSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const quick = process.argv.includes('--quick');
+const failFast = process.argv.includes('--fail-fast');
 const logDir = path.join(root, 'tmp', 'gate-battery');
 mkdirSync(logDir, { recursive: true });
 const LOAD_CEILING = Number(process.env.GATE_LOAD_CEILING || 14);
@@ -65,24 +68,49 @@ const results = [];
 const run = ([name, cmd, args], { browser = false } = {}) => {
   const load = browser ? waitForQuiet() : os.loadavg()[0];
   const started = Date.now();
-  const result = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
-  const seconds = (Date.now() - started) / 1000;
   const log = path.join(logDir, `${name}.log`);
-  writeFileSync(log, `${result.stdout || ''}\n${result.stderr || ''}`);
-  const ok = result.status === 0;
-  results.push({ load, log, name, ok, seconds });
+  // Share one file offset across both streams, with no output buffered in JS.
+  const fd = openSync(log, 'w');
+  let failure;
+  try {
+    const { error, signal, status } = spawnSync(cmd, args, {
+      cwd: root, stdio: ['ignore', fd, fd],
+    });
+    if (error) failure = error.message;
+    else if (signal) failure = `signal ${signal}`;
+    else if (status !== 0) failure = `exit ${status}`;
+    if (failure) writeSync(fd, `\n[gate-battery] ${failure}\n`);
+  } finally {
+    closeSync(fd);
+  }
+  const seconds = (Date.now() - started) / 1000;
+  const ok = !failure;
+  results.push({ log, name, ok, failure });
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(18)} ${seconds.toFixed(0).padStart(4)} s  (load ${load.toFixed(1)})`);
   return ok;
 };
 
-NODE_GATES.forEach((gate) => run(gate));
-if (!quick) {
-  const built = BUILD_GATES.map((gate) => run(gate)).every(Boolean);
-  if (built) BROWSER_GATES.forEach((gate) => run(gate, { browser: true }));
-  else console.log('skip  browser gates (build or bundle failed)');
-}
+const runBattery = () => {
+  for (const gate of NODE_GATES) {
+    if (!run(gate) && failFast) return;
+  }
+  if (quick) return;
 
+  let built = true;
+  for (const gate of BUILD_GATES) {
+    if (!run(gate)) {
+      if (failFast) return;
+      built = false;
+    }
+  }
+  if (!built) return console.log('skip  browser gates (build or bundle failed)');
+  for (const gate of BROWSER_GATES) {
+    if (!run(gate, { browser: true }) && failFast) return;
+  }
+};
+
+runBattery();
 const failed = results.filter((entry) => !entry.ok);
 console.log(`\n${results.length - failed.length}/${results.length} gates passed`);
-failed.forEach((entry) => console.log(`  failed: ${entry.name} -> ${path.relative(root, entry.log)}`));
+failed.forEach((entry) => console.log(`  failed: ${entry.name} -> ${path.relative(root, entry.log)} (${entry.failure})`));
 process.exitCode = failed.length ? 1 : 0;
