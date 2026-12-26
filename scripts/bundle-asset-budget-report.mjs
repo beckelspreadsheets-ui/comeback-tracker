@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { execSync } from 'node:child_process';
@@ -168,11 +169,57 @@ const walkFiles = (root) => {
   return files;
 };
 
-const summarizeFile = (filePath) => {
+// BUNDLE_BUDGET_CACHE=0 forces fresh measurements without touching local cache files.
+const cacheEnabled = !process.env.CI && process.env.BUNDLE_BUDGET_CACHE !== '0';
+const cacheDir = join(repoRoot, 'tmp', 'bundle-budget-cache');
+const cachePath = join(cacheDir, `${budgetMode}.json`);
+const gzipOptions = { level: 9 };
+const brotliOptions = {};
+const settings = JSON.stringify({
+  version: 1,
+  node: process.version,
+  zlib: process.versions.zlib,
+  brotli: process.versions.brotli,
+  gzipOptions,
+  brotliOptions,
+});
+const hash = (data) => createHash('sha256').update(data).digest('hex');
+
+const loadSizes = () => {
+  try {
+    const { entries, checksum } = JSON.parse(readFileSync(cachePath, 'utf8'));
+    if (checksum === hash(settings + JSON.stringify(entries))) return new Map(entries);
+  } catch {
+    // Missing or corrupt snapshots are disposable.
+  }
+  return new Map();
+};
+
+const saveSizes = (sizes) => {
+  const temporary = `${cachePath}.${process.pid}.tmp`;
+  try {
+    mkdirSync(cacheDir, { recursive: true });
+    const entries = [...sizes];
+    const checksum = hash(settings + JSON.stringify(entries));
+    writeFileSync(temporary, JSON.stringify({ entries, checksum }));
+    renameSync(temporary, cachePath);
+  } catch {
+    // A read-only or unavailable cache must never prevent a budget check.
+    try {
+      rmSync(temporary, { force: true });
+    } catch {}
+  }
+};
+
+const measure = (buffer) => ({
+  gzipBytes: gzipSync(buffer, gzipOptions).length,
+  brotliBytes: brotliCompressSync(buffer, brotliOptions).length,
+});
+
+const summarizeFile = (filePath, sizesFor) => {
   const buffer = readFileSync(filePath);
-  const sizeBytes = statSync(filePath).size;
-  const gzipBytes = gzipSync(buffer, { level: 9 }).length;
-  const brotliBytes = brotliCompressSync(buffer).length;
+  const sizeBytes = buffer.length;
+  const { gzipBytes, brotliBytes } = sizesFor(buffer);
   return {
     brotliBytes,
     brotliKiB: kib(brotliBytes),
@@ -215,8 +262,22 @@ const run = async () => {
     });
   }
 
-  const files = walkFiles(distDir).map(summarizeFile).sort((a, b) => b.sizeBytes - a.sizeBytes);
+  const previous = cacheEnabled ? loadSizes() : new Map();
+  // Keep only this build's content, even when filenames change between builds.
+  const current = new Map();
+  const sizesFor = (buffer) => {
+    if (!cacheEnabled) return measure(buffer);
+    const key = hash(buffer);
+    const sizes = current.get(key) ?? previous.get(key) ?? measure(buffer);
+    current.set(key, sizes);
+    return sizes;
+  };
+  const files = walkFiles(distDir)
+    .map((path) => summarizeFile(path, sizesFor))
+    .sort((a, b) => b.sizeBytes - a.sizeBytes);
   if (!files.length) fail('Built app artifact is empty', { distDir });
+
+  if (cacheEnabled) saveSizes(current);
 
   const categories = {};
   const total = {
